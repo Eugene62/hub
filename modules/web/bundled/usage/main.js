@@ -320,7 +320,7 @@ function sessionsTable(v, key) {
 // the first line of a turn's answer, without the marks of its Markdown
 function gist(t) {
   const text = (t.text || "").split("\n").find((s) => s.trim()) || hub.t("web.usage.no_text");
-  return text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`#>]/g, "");
+  return text.replace(/\[([^\]]+)\]\([^)]*(\)|$)/g, "$1").replace(/[*_`#>]/g, "");
 }
 
 // notable items — the most expensive turns of the last 7 days: who, when, what was done

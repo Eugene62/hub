@@ -103,6 +103,28 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
       }
     },
 
+    /** Left for the list while it waits for the hub's state: the hidden window sees the state come, and is shown as it was. */
+    async leftWaiting() {
+      try {
+        const port = await shownPage();
+        sh("rm -f files/e2e-nothing-kept");   // a window left lives on hidden
+        await reloaded(port, "hold-stream");
+        const born = await until("its files are in, its state is not", () => cdp(`127.0.0.1:${port}`,
+          "document.readyState === 'complete' && document.documentElement.dataset.snap === '' && performance.timeOrigin", 3000), 30000);
+        await sleep(1000);
+        adb("shell", "input", "keyevent", "KEYCODE_BACK");
+        await until("the window off the screen", async () => !(await windowPage()));
+        adb("logcat", "-c");
+        fs.rmSync(mark("hold-stream"), { force: true });
+        await until("the hidden window saw the state", () => /state \(ok\) in/.test(adb("logcat", "-d", "-s", "HubWindow:I")), 15000);
+        await ask(0, "s/maps/q51");
+        await opensAt("#/s/maps/q51");
+        assert.equal(await cdp(`127.0.0.1:${port}`, "performance.timeOrigin"), born, "the same page, not loaded again");
+      } finally {
+        await left();
+      }
+    },
+
     /** The reloaded page's process hangs before its state is in: the window says so all the same, and "Try again" opens
      *  the hub at the chat asked for; another hub's window, hidden, and the list of hubs live on. */
     async hung() {
@@ -120,6 +142,8 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
         await until("its files are in, its state is not", () => cdp(`127.0.0.1:${port}`,
           "document.readyState === 'complete' && document.documentElement.dataset.snap === ''", 3000), 30000);
         await sleep(1000);   // the window waits for the state now
+        // a window the page opened and gave no address yet ("Sign in to Claude" does) lives in its process too
+        await cdp(`127.0.0.1:${port}`, "(window.open('', '_blank'), 1)", 15000, true);
         await tell(port, "Runtime.evaluate", { expression: "setTimeout(() => { for (;;); }, 0)" });
         await assert.rejects(cdp(`127.0.0.1:${port}`, "1", 3000), /no answer/, "the page hangs");
         await ask(0, "s/maps/q41");
@@ -142,6 +166,8 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
     () => nothingKept(steps.twoAsked));
   test("a push tapped, the reloaded page's state never in: Try again opens its chat", { skip, timeout: 180000 },
     () => nothingKept(steps.askedThenFailed));
+  test("left for the list while the reloaded page waits for its state: the hidden window lives on", { skip, timeout: 120000 },
+    () => nothingKept(steps.leftWaiting));
   test("the reloaded page's process hangs: the window says so, Try again opens the hub at the chat asked for",
     { skip, timeout: 240000 }, () => nothingKept(steps.hung));
 }

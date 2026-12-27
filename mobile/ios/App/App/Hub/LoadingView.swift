@@ -257,6 +257,16 @@ final class LoadingView: UIView {
         alpha = 1
         onCover?()
         UIAccessibility.post(notification: .screenChanged, argument: status)   // VoiceOver reads why, then the buttons
+        #if DEBUG
+        // e2e (HUB_E2E_HANGS): a UI test cannot ask the app for its buttons while a page of it hangs: where to press
+        if let dir = ProcessInfo.processInfo.environment["HUB_E2E_HANGS"] {
+            DispatchQueue.main.async { [self] in
+                layoutIfNeeded()
+                let c = retryButton.convert(CGPoint(x: retryButton.bounds.midX, y: retryButton.bounds.midY), to: nil)
+                try? "\(c.x) \(c.y)".write(toFile: dir + "/try-again", atomically: true, encoding: .utf8)
+            }
+        }
+        #endif
     }
 
     /// The page is there: the screen goes.

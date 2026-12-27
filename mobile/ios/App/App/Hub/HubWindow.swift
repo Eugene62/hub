@@ -450,8 +450,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
                 guard self.loading.stage == .loading, self.restore.current(seen) else { return }   // else a page already replaced
                 self.loading.waitingState()
                 #if DEBUG
-                // e2e: the process of a page that reloaded itself hangs with its files in, its state not yet
-                if ProcessInfo.processInfo.environment["HUB_E2E_HANGS_RELOADED"] == "1", self.loading.seen {
+                // e2e (HUB_E2E_HANGS = the stand's folder): the page's process hangs with its files in, its state not yet; once
+                // for each mark `hang-now` in the folder
+                if let dir = ProcessInfo.processInfo.environment["HUB_E2E_HANGS"],
+                   (try? FileManager.default.removeItem(atPath: dir + "/hang-now")) != nil {
                     webView.evaluateJavaScript("for (;;) {}")
                 }
                 #endif
@@ -510,16 +512,18 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     }
     private var stateGen = 0
 
-    /// The wait's end is counted by the app, not by the page's answers: a page whose process hangs gives none. In looks
-    /// every half second, as PageRestore's: a suspended app looks at nothing, and its time in the background is not the page's.
-    private func stateWatch(gen: Int, looks: Int = 0) {
+    /// The wait's end is counted by the app, not by the page's answers: a page whose process hangs gives none. Look by
+    /// look, a second at most for each: a suspended app's time is not the page's, nor is the background's.
+    private func stateWatch(gen: Int, waited: TimeInterval = 0) {
         guard gen == stateGen, loading.stage == .state else { return }
-        if Double(looks) * 0.5 > Self.stateFor {
+        if waited > Self.stateFor {
             NSLog("HubWindow state not in %d s", Int(Self.stateFor))
             return loading.failed("state")
         }
+        let looked = ProcessInfo.processInfo.systemUptime
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            self?.stateWatch(gen: gen, looks: looks + (UIApplication.shared.applicationState == .background ? 0 : 1))
+            let took = UIApplication.shared.applicationState == .background ? 0 : min(1, ProcessInfo.processInfo.systemUptime - looked)
+            self?.stateWatch(gen: gen, waited: waited + took)
         }
     }
 

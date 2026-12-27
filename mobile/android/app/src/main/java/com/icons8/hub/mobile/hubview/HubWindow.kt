@@ -721,20 +721,23 @@ class HubWindow(
             lookForState(view, since, waits)
         }
 
-        /** The wait's end is counted by the app, not by the page's answers: a page whose process hangs gives none. In
-         *  looks: a frozen app looks at nothing, and its time in the background is not the page's. */
-        private fun stateWatch(wait: Int, looks: Int = 0) {
+        /** The wait's end is counted by the app, not by the page's answers: a page whose process hangs gives none. Look by
+         *  look, a second at most for each: a frozen app's time is not the page's, nor is the background's. */
+        private fun stateWatch(wait: Int, waited: Long = 0) {
             if (destroyed || wait != waits || loading.stage != LoadingView.Stage.STATE) return
-            if (looks * 500L > STATE_FOR) {
+            if (waited > STATE_FOR) {
                 Log.w(TAG, "state not in ${STATE_FOR / 1000} s")
                 return loading.failed("state")
             }
-            val front = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-            main.postDelayed({ stateWatch(wait, if (front) looks + 1 else looks) }, 500)
+            val looked = SystemClock.elapsedRealtime()
+            main.postDelayed({
+                val front = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                stateWatch(wait, if (front) waited + minOf(1000L, SystemClock.elapsedRealtime() - looked) else waited)
+            }, 500)
         }
 
         private fun lookForState(view: WebView, since: Long, wait: Int) {
-            if (wait != waits || loading.stage != LoadingView.Stage.STATE) return
+            if (destroyed || wait != waits || loading.stage != LoadingView.Stage.STATE) return
             view.evaluateJavascript("[$STATE_PROBE, $DRAWN_PROBE].join(',')") { v ->
                 if (wait != waits || loading.stage != LoadingView.Stage.STATE) return@evaluateJavascript
                 val a = (v?.trim('"') ?: "").split(',')
@@ -746,8 +749,9 @@ class HubWindow(
                         Log.i(TAG, "state ($s) in $took ms")
                         loading.ready()
                     }
-                    // looked at often until the first screen is drawn (the ground is over it), then as before
-                    else -> view.postDelayed({ lookForState(view, since, wait) }, if (loading.covering) 50L else 250L)
+                    // looked at often until the first screen is drawn (the ground is over it), then as before; on the app's own
+                    // queue, as the count: a hidden window's view runs nothing it was given
+                    else -> main.postDelayed({ lookForState(view, since, wait) }, if (loading.covering) 50L else 250L)
                 }
             }
         }
@@ -838,6 +842,12 @@ class HubWindow(
                         "hub" -> openHub(url)
                         "external" -> openExternal(url)
                     }
+                    v.destroy()
+                    return true
+                }
+
+                // it lives in the page's process: its end (endHung, the system) must not be the app's
+                override fun onRenderProcessGone(v: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
                     v.destroy()
                     return true
                 }

@@ -1389,9 +1389,9 @@ function renderMain0() {
     S.cur = null;
     shownFeed = null;
     $("app").dataset.view = "session";
-    const root = extView(S.selected.slice(3));
-    if (!root || main.dataset.for !== S.selected || !main.contains(root))   // the same view — do not rearrange (canvas)
-      placeNodes(main, [...pinned(), $("banner"), main.querySelector(".drop"), ...extHead(S.selected.slice(3)), root || (extLoading() ? empty(t("web.main.loading"), "")
+    const root = extView(S.selected.slice(3)), top = extHead(S.selected.slice(3));   // its title follows a view registered again
+    if (!root || main.dataset.for !== S.selected || !main.contains(root) || !top.length !== !main.querySelector(":scope > .view-head"))   // the same view — do not rearrange (canvas)
+      placeNodes(main, [...pinned(), $("banner"), main.querySelector(".drop"), ...top, root || (extLoading() ? empty(t("web.main.loading"), "")
         : empty(t("web.main.no_view"), t("web.main.no_view_hint", { settings: t("web.settings.tab.general"), plugins: t("web.settings.tab.plugins") })))]);
     main.dataset.for = S.selected;
     return;

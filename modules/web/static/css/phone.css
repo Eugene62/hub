@@ -4,9 +4,9 @@
 @media (max-width: 760px) {
   /* a finger's 44 px around a button drawn smaller: the look stays, a tap beside it counts. :where() — a button that already
      has a place, a knob or an arrow of its own there keeps it (their rules win; those with a drawn ::after are left out) */
-  :where(html.in-app :is(.btn, .tl-x, .sched-pick-x, .askbox-btn, .askbox-pick, .flib-ib, .linkbtn, .us-kids):not(.menu-btn, .module-toggle, .round, .clean-now,
+  :where(html.in-app :is(.btn, .tl-x, .sched-pick-x, .askbox-btn, .askbox-pick, .flib-ib):not(.menu-btn, .module-toggle, .round, .clean-now,
     .strip-fyi-send, .bus-head > *, .plugin-actions > *, .head.two-rows > *)) { position: relative; }
-  :where(html.in-app :is(.btn, .tl-x, .sched-pick-x, .askbox-btn, .askbox-pick, .flib-ib, .linkbtn, .us-kids):not(.menu-btn, .module-toggle, .round, .clean-now,
+  :where(html.in-app :is(.btn, .tl-x, .sched-pick-x, .askbox-btn, .askbox-pick, .flib-ib):not(.menu-btn, .module-toggle, .round, .clean-now,
     .strip-fyi-send, .bus-head > *, .plugin-actions > *, .head.two-rows > *))::after { content: ""; position: absolute; inset-block: min(0px, calc((100% - 44px) / 2)); inset-inline: min(0px, calc((100% - 44px) / 2)); }
 
   /* a dialog no taller than what the notch and the home bar leave, its buttons pinned at its bottom: with a long list in it

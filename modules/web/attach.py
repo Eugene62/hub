@@ -58,6 +58,13 @@ def bus_max_bytes(cfg):
     return min(max_bytes(cfg), busfiles.FILE_MAX) if ok else busfiles.FILE_MAX
 
 
+def shown_in_place(kind, address):
+    """Whether /api/file shows a file of this type in the browser: a raster picture, a sound, a video. Everything else (svg and
+    html would be scripts of the page's address) comes as a download, and so does any file asked for with &download=1."""
+    raster = kind.startswith("image/") and kind != "image/svg+xml"
+    return (raster or kind.startswith(("audio/", "video/"))) and "&download=1" not in address
+
+
 def inside(state_dir, path):
     """Real path of a file among the attachments, or None."""
     real = os.path.realpath(path or "")

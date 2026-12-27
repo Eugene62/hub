@@ -3,9 +3,13 @@
 The app has no address bar and no "back" of a browser: a screen without a button of its own could be left only by a gesture.
 Here the page runs as in the app's window (the User-Agent mark, the safe area of a phone with a notch)."""
 import tests  # noqa: F401 — keep the machine's settings out
+import http.client
 import json
+import os
 import re
+import shutil
 import unittest
+from urllib.parse import quote
 
 from tests import test_web_e2e as E
 
@@ -123,8 +127,6 @@ class PhoneExits(E.PageInChrome):
 
     def files(self):
         """A picture and a video a session sent, and a card about them: its "Files" name both."""
-        import os
-        import shutil
         from tests.test_files_e2e import CLIP, png
         folder = os.path.join(self.state, "attachments", "a1")
         os.makedirs(folder)
@@ -153,6 +155,12 @@ class PhoneExits(E.PageInChrome):
                 self.assertEqual(got[6]["eval"], [True, video, True, "/"], got)
                 self.fits(got[7]["eval"], got)
                 self.assertEqual(got[-1]["eval"], "#/s/maps", got)
+        for tail, kind in (("", "inline"), ("&download=1", "attachment")):   # "Download": the answer itself says a file and its name
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+            c.request("GET", "/api/file?path=" + quote(os.path.join(self.state, "attachments", "a1", "after.png")) + tail)
+            said = c.getresponse().getheader("Content-Disposition")
+            c.close()
+            self.assertTrue(said.startswith(kind) and "after.png" in said, said)
 
     def test_what_opens_over_the_page_is_closed_by_a_button_in_sight(self):
         """The viewer of the "Files" view and a secret's window had their cross under the notch; "Away" with many deputies was
@@ -171,13 +179,21 @@ class PhoneExits(E.PageInChrome):
 
     def test_a_views_own_heading_is_not_said_twice_and_small_buttons_take_a_finger(self):
         add = ("import('/static/js/ext.js').then((m) => m.registerBuiltIn('core:clean', '/static/clean/', (hub) => hub.addView({ id: 'inbox', title: 'Inbox',"
-               " render(r) { r.innerHTML = '<h1>Inbox</h1><p>letters</p><h2>Today</h2><button class=\"btn small\">Reply</button>'; } }))), 1")
+               " render(r) { if (r.firstChild) return; r.innerHTML = '<h1>Inbox</h1><p>letters</p><h2>Today</h2><button class=\"btn small\">Reply</button>'; } }))), 1")
         got = self.page_until(*self.phone(), self.go("#/s/maps"), {"until": "!!document.querySelector('main .composer')", "ms": 9000}, {"eval": add},
                               {"eval": "location.hash = '#/x/inbox', 1"}, {"until": f"!!document.querySelector('main > .view-head') && {STILL}", "ms": 4000}, {"sleep": 200},
                               {"eval": "[...document.querySelectorAll('.ext-view :is(h1, h2)')].filter((h) => h.getClientRects().length).map((h) => h.textContent)"},
                               self.box(".ext-view .btn.small"))
         self.assertEqual(got[-2]["eval"], ["Today"], got)
         self.fits({**got[-1]["eval"], "w": 44}, got)
+        # the same words deep in the view are its own, though it was redrawn off the screen
+        redraw = ("(() => { const r = window.__view; r.innerHTML = '<h1>Inbox</h1><p style=height:900px></p><h2>Inbox</h2>'; return r.isConnected; })()")
+        got = self.page_until(*self.phone()[:3], {"eval": "window.__view = document.querySelector('.ext-view'), location.hash = '#/s/maps', 1"},
+                              {"until": "!!document.querySelector('main .composer')", "ms": 5000}, {"eval": redraw}, {"sleep": 100},
+                              {"eval": "location.hash = '#/x/inbox', 1"}, {"until": "window.__view.isConnected", "ms": 4000}, {"sleep": 300},
+                              {"eval": "[...document.querySelectorAll('.ext-view :is(h1, h2)')].map((h) => !!h.getClientRects().length)"})
+        self.assertFalse(got[5]["eval"], got)   # redrawn while off the screen
+        self.assertEqual(got[-1]["eval"], [False, True], got)
 
 
 def load_tests(loader, standard, pattern):

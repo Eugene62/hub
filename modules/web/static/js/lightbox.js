@@ -42,7 +42,7 @@ function build() {
   bar.append(count, name, open);
   box.append(img, media, btn("lb-prev", t("web.lightbox.prev"), "‹", () => go(-1)), btn("lb-next", t("web.lightbox.next"), "›", () => go(1)),
     btn("lb-close", t("web.lightbox.close"), icon("close"), close), bar);
-  box.addEventListener("click", (e) => { if (e.target === box) close(); });   // outside the image
+  box.addEventListener("click", (e) => { if (e.target === box || e.target.classList.contains("lb-media")) close(); });   // outside the image
   img.addEventListener("click", (e) => {   // on the image — as is (so a before/after screenshot can be read whole), again — fit to window
     e.stopPropagation();
     box.classList.toggle("zoom");
@@ -81,6 +81,7 @@ function show() {
   if (src.play) {
     const v = el(src.play);
     Object.assign(v, { controls: true, playsInline: true, src: src.src });
+    v.setAttribute("aria-label", src.name);
     media.append(v);
     img.removeAttribute("src");
   } else img.src = src.src;
@@ -89,7 +90,7 @@ function show() {
   box.querySelector(".lb-name").textContent = src.name;
   const open = box.querySelector(".lb-open");
   open.href = src.src;
-  if (inApp()) { open.download = src.name; open.removeAttribute("target"); open.textContent = t("web.lightbox.download"); }
+  if (inApp()) { open.href = asFile(src.src); open.download = src.name; open.removeAttribute("target"); open.textContent = t("web.lightbox.download"); }
   box.querySelectorAll(".lb-prev, .lb-next").forEach((b) => { b.hidden = list.length < 2; });
   box.querySelector(".lb-count").hidden = list.length < 2;
 }
@@ -171,6 +172,8 @@ document.addEventListener("click", (e) => {
 const inApp = () => document.documentElement.classList.contains("in-app");
 const PLAY = { video: /\.(mp4|m4v|webm|mov|mkv|ogv|avi|mpe?g|3gp)$/i, audio: /\.(mp3|m4a|wav|ogg|oga|opus|aac|flac|weba)$/i };
 const PICTURE = /\.(png|jpe?g|gif|webp|avif|bmp|ico|hei[cf]|tiff?)$/i;
+// the address of the same file as a download: the server names it in its answer (Android's app takes the name from there)
+const asFile = (src) => { const u = new URL(src, location.href); if (u.pathname === "/api/file") u.searchParams.set("download", "1"); return u.href; };
 function bareFile(e) {
   const a = inApp() && !e.defaultPrevented && e.target.closest?.("a[href]");
   if (!a || a.hasAttribute("download")) return;
@@ -178,7 +181,7 @@ function bareFile(e) {
   if (url.origin !== location.origin || url.pathname !== "/api/file") return;
   const name = nameOf(a.href), play = Object.keys(PLAY).find((k) => PLAY[k].test(name));
   if (!play && !PICTURE.test(name)) return;   // the rest comes as a download: nothing replaces the page
-  if (a.closest("#flib-viewer, .lightbox")) { a.download = name; a.removeAttribute("target"); return; }   // it is shown already: this link takes the file itself
+  if (a.closest("#flib-viewer, .lightbox")) { a.href = asFile(a.href); a.download = name; a.removeAttribute("target"); return; }   // it is shown already: this link takes the file itself
   e.preventDefault();
   openList([{ src: a.href, name, play }], 0);
 }

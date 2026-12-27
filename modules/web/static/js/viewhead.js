@@ -11,9 +11,11 @@ import { goBack } from "./swipeback.js";   // the phone app: "back" moves the sc
 // and draws it anew on every event: the view is watched)
 const NEAR = 120;   // px from the top of the view
 function once(root, name) {
+  if (!root.getClientRects().length) return;   // off the screen: nothing has a place, measured when it is shown (each redraw asks)
   for (const h of root.querySelectorAll("h1, h2, h3")) {
-    const same = h.textContent.trim() === name && (h.classList.contains("view-said") || h.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop < NEAR);
-    if (h.classList.contains("view-said") !== same) h.classList.toggle("view-said", same);
+    h.classList.remove("view-said");   // measured as the plugin drew it, not as it was marked before
+    if (h.textContent.trim() !== name || !h.getClientRects().length) continue;
+    if (h.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop < NEAR) h.classList.add("view-said");
   }
 }
 let watched = null, watch = null;

@@ -465,6 +465,14 @@ class Run:
         j.append("permission.requested", who, {"request_id": "r-wo", "tool": "AskUserQuestion", "interactive": True, "input": {"questions": [
             {"question": "Which one?", "multiSelect": False, "options": [{"label": "One", "description": "a"}, {"label": "Two", "description": "b"}]}]}})
         self.ui("test48dWaysOut")
+        # the page's own password, not the gate of fakehub: its real form comes through the channel
+        env = {"HUB_CONFIG_DIR": os.path.join(self.tmp, "cfg"), "HUB_STATE_DIR": state}
+        lock = lambda code: self.sh([PY, "-c", f"from core import pagepass; {code}"], cwd=CORE, env=env, check=True)  # noqa: E731
+        lock("pagepass.set_password('made-up-password-1')")
+        try:
+            self.ui("test48eSignInHasAWayToTheHubs")
+        finally:
+            lock("pagepass.take_off()")
 
     def vault_py(self, code):
         """Python of the stand's hub (its state, settings and pylib) — the vault as its page process opens it."""

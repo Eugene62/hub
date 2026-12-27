@@ -52,6 +52,24 @@ extension HubE2E {
         self.back()
     }
 
+    /// The hub's real sign-in form (the stand's page asks for its password): "Hubs" on it leads to the list of hubs.
+    func test48eSignInHasAWayToTheHubs() {
+        anew()   // the form, not the page the phone keeps
+        launch()
+        openHub()
+        XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 60), "the form of the password")
+        Thread.sleep(forTimeInterval: 2)
+        shot("out-signin")
+        let hubs = app.links.matching(NSPredicate(format: "label CONTAINS %@", "Hubs")).allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertNotNil(hubs, "a way to the hubs in sight")
+        XCTAssertGreaterThan(hubs?.frame.minY ?? 0, 30, "clear of the status bar")
+        hubs?.tap()
+        let probe = app.descendants(matching: .any)["hub-url"], t0 = Date()
+        while probe.exists, Date().timeIntervalSince(t0) < 10 { Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertFalse(probe.exists, "the window closed")
+        XCTAssertTrue(text("Hubs", 5), "the list of hubs")
+    }
+
     /// A link of the chat with this name, scrolled to where a finger reaches it.
     private func reach(_ name: String) throws -> XCUIElement {
         let links = app.links.matching(NSPredicate(format: "label CONTAINS %@", name))

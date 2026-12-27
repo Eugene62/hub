@@ -53,8 +53,9 @@ attaches to each session's next message only what it has not seen yet; the page 
   about five seconds and opens the hub anew by itself, in the same chat, with what you had typed; if the page hangs again,
   it says so and offers "Try again". A hub that is only slow, as after its update, is waited for as before, and after ten
   seconds "Try again" stands beside "Back to hubs" while the loading goes on. And a chat you opened from a notification
-  while the page was loading is not lost: of two notifications the last one's chat opens. iPhone and Android. Nothing to
-  do on the hub; the app comes from its store
+  while the page was loading is not lost: of two notifications the last one's chat opens. iPhone and Android. On Android the
+  app no longer closes when the system takes the memory of its list of hubs: the hub opens again at its chat; and a
+  downloaded file keeps a name that is not in Latin letters. Nothing to do on the hub; the app comes from its store
 
 ### For sessions
 - `hub session wake <name> --about` takes `mN` (the message that carried the task, or the owner's message it is for) as

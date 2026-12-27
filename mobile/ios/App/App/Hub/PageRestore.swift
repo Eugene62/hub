@@ -60,6 +60,7 @@ final class PageRestore {
         if navigation === againNav, (e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled)
             || (e.domain == "WebKitErrorDomain" && e.code == 102) {
             againGen += 1
+            awaited = false
         }
         if e.domain == NSURLErrorDomain, e.code == NSURLErrorCancelled { return }   // a navigation replaced by another
         if e.domain == "WebKitErrorDomain", e.code == 104 {   // turned down by the window's quiet (PageHush)
@@ -117,6 +118,7 @@ final class PageRestore {
             guard LinkPolicy.isPage(webView.url?.absoluteString) else { return }
             cover(window)
             live(gen: backGen)
+            passOn(window)
         }
     }
 
@@ -155,12 +157,23 @@ final class PageRestore {
     // screen is over it (committed)
 
     private var againGen = 0
+    /// The new document is on its way, and the chat asked for meanwhile (a push's tap): the page still there goes to it, but the
+    /// new one comes at the address its load began with.
+    private var awaited = false { didSet { asked = nil } }
+    private var asked: String?
+    func asks(_ to: String) { if awaited { asked = to } }
+    private func passOn(_ window: HubWindow) {
+        let to = asked
+        awaited = false
+        if let to { window.go(to) }
+    }
     private var againNav: WKNavigation?   // held: the document's commit is told by the very same object
 
     func started(_ webView: WKWebView, _ navigation: WKNavigation!) {
         guard let window, webView === window.web, window.loading.stage == .ready, !window.hub.direct,
               LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(window.hub.web) else { return }
         againNav = navigation
+        awaited = true
         againGen += 1
         documentWatch(gen: againGen)
     }
@@ -172,7 +185,8 @@ final class PageRestore {
         if Double(looks) * 0.5 > PageWait.stateFor {
             NSLog("HubWindow document not in %d s in a window already shown", Int(PageWait.stateFor))
             againGen += 1
-            return window.loading.failed("state")
+            window.loading.failed("state")
+            return passOn(window)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.documentWatch(gen: gen, looks: looks + (window.waitedFor ? 1 : 0)) }
     }

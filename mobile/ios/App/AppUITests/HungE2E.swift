@@ -41,7 +41,7 @@ extension HubE2E {
 
     private func flows() {
         ["HUB_E2E_RELOAD_LEAVING", "HUB_E2E_NOTHING_KEPT", "HUB_E2E_HANGS"].forEach { app.launchEnvironment[$0] = nil }
-        ["hold-stream", "hang-now", "try-again"].forEach(unset)
+        ["hold-stream", "hold-page", "hang-now", "reload-now", "try-again"].forEach(unset)
     }
 
     /// A link to a chat, as a push's tap gives it: the orchestrator opens it through the system at the mark (a test's own
@@ -121,6 +121,24 @@ extension HubE2E {
         Thread.sleep(forTimeInterval: 3)
         XCTAssertTrue(windowURL(5).hasSuffix("#/s/maps-04"), "and it stays there")
         XCTAssertFalse(retry.exists, "the page is there")
+        app.terminate()
+    }
+
+    /// A chat asked for after the page began to reload itself, its new document not there yet: the new one goes to that chat.
+    func test4wAskedBeforeTheNewDocument() throws {
+        defer { flows() }
+        try atChat("s/maps-01")
+        try set("hold-page")
+        try set("reload-now")
+        for _ in 0..<40 where isSet("reload-now") { Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertFalse(isSet("reload-now"), "the page reloads itself")
+        Thread.sleep(forTimeInterval: 1)
+        try chatAsked("s/maps-05")
+        unset("hold-page")
+        Thread.sleep(forTimeInterval: 8)   // the new document came at the address its load began with
+        XCTAssertTrue(waitAddress("#/s/maps-05", 20), "the chat asked for: \(windowURL(2))")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(windowURL(5).hasSuffix("#/s/maps-05"), "and it stays there")
         app.terminate()
     }
 

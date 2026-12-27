@@ -10,15 +10,19 @@ import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.animation.DecelerateInterpolator
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.getcapacitor.BridgeActivity
+import com.getcapacitor.WebViewListener
 import com.icons8.hub.mobile.channel.PairPlugin
 import com.icons8.hub.mobile.hubview.HubViewPlugin
 import com.icons8.hub.mobile.hubview.HubWindow
@@ -57,6 +61,15 @@ class MainActivity : BridgeActivity() {
         registerPlugin(HubViewPlugin::class.java)
         registerPlugin(PairPlugin::class.java)
         super.onCreate(savedInstanceState)
+        // the shell's own process is gone (the system took it for memory, or it crashed): its WebView can show nothing more,
+        // and unanswered the system ends the whole app — the activity is made anew, the shell opens the last hub as at a start
+        bridge?.addWebViewListener(object : WebViewListener() {
+            override fun onRenderProcessGone(webView: WebView, detail: RenderProcessGoneDetail): Boolean {
+                Log.w(HubWindow.TAG, "the shell's process gone (crash: ${detail.didCrash()})")
+                window.decorView.post { if (!isDestroyed) recreate() }
+                return true
+            }
+        })
         enableEdgeToEdge()
         paintBackground()
         if (savedInstanceState == null) cover()

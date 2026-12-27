@@ -611,6 +611,13 @@ class HubViewPlugin : Plugin() {
         activity?.runOnUiThread { for (id in left) if (live[id] == null) wipe(id, emptyList()) }
     }
 
+    /** The activity goes (made anew after the shell's process went): its windows and their proxies' ports with it. */
+    override fun handleOnDestroy() {
+        for (e in live.values.toList()) end(e, "activity")
+        net?.stop()
+        super.handleOnDestroy()
+    }
+
     /** A window's page process is gone: it ends; the one on the screen opens anew (the shell's "lost"). */
     private fun gone(id: String) {
         val e = live[id] ?: return

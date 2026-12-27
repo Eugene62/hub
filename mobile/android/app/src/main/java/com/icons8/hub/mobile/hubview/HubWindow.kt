@@ -739,10 +739,18 @@ class HubWindow(
             if (loading.stage == LoadingView.Stage.READY) {
                 Log.i(TAG, "the page reloads itself")
                 loading.loading()
+                // it comes at the address its load began with: a chat gone to meanwhile (a push's tap) is asked of it again
+                at?.let { chat(it) }?.takeIf { it != chat(url) }?.let { wanted = it }
             } else if (!again || loading.stage != LoadingView.Stage.LOADING) return
             again = false
             covers += 1
             live(view, covers)
+        }
+
+        /** The page's address as it moved by itself, not as a reload brings it back. */
+        private var at: String? = null
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            if (!isReload) at = url
         }
 
         /** The new document under the screen: gone as soon as the page says its state, not at its load, which waits for every
@@ -951,7 +959,7 @@ class HubWindow(
             openExternal(url)
             return
         }
-        val name = URLUtil.guessFileName(url, disposition, mime)
+        val name = Disposition.name(disposition) ?: URLUtil.guessFileName(url, disposition, mime)
         val cookie = cookieFor(url)
         val resolver = activity.contentResolver
         thread(name = "hub-download") {

@@ -213,6 +213,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         }
         loading.onStage = { [weak self] was in self?.staged(from: was) }
         staged(from: loading.stage)   // the first wait began with the screen
+        #if DEBUG
+        e2eReload()
+        #endif
         loading.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(loading)
         NSLayoutConstraint.activate([
@@ -557,6 +560,15 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         }
     }
 
+    #if DEBUG
+    /// e2e (HUB_E2E_HANGS = the stand's folder): the page reloads itself, the app in front, at the mark `reload-now`.
+    private func e2eReload() {
+        guard let mark = ProcessInfo.processInfo.environment["HUB_E2E_HANGS"].map({ $0 + "/reload-now" }) else { return }
+        if (try? FileManager.default.removeItem(atPath: mark)) != nil { web.evaluateJavaScript("location.reload()") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.e2eReload() }
+    }
+    #endif
+
     /// The page's process hangs: the hub opens anew by itself, once; the next time the window says so.
     private func hangs() {
         hung = true
@@ -727,7 +739,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     /// change, nothing reloaded.
     func go(_ to: String) {
         guard LinkPolicy.matches(to, Self.chats) else { return }
-        if loading.stage != .ready { wanted = to }
+        if loading.stage != .ready { wanted = to } else { restore.asks(to) }
         if !loading.covering { show(to) }   // else its page is on its way: goes there as the screen goes, nothing loaded twice
     }
     /// The page goes there; once it did, the place is the page's own (lastPage), and the person may move on from it.

@@ -8,6 +8,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { endsTests } from "./ends.mjs";
+
 const core = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -15,8 +17,8 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
   const targets = async () => (await (await fetch(`http://127.0.0.1:${stand().devtools}/json`, { signal: AbortSignal.timeout(5000) })).json())
     .filter((x) => x.type === "page");
   const mark = (n) => path.join(stand().tmp, n);
-  const tell = async (port, method, params) => {   // not answered by a page that hangs: nothing is waited for
-    const ws = new WebSocket((await targets()).find((x) => x.url.includes(`127.0.0.1:${port}`)).webSocketDebuggerUrl);
+  const tell = async (at, method, params) => {   // not answered by a page that hangs: nothing is waited for
+    const ws = new WebSocket((await targets()).find((x) => x.url.includes(/^\d+$/.test(at) ? `127.0.0.1:${at}` : at)).webSocketDebuggerUrl);
     try {
       await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
       ws.send(JSON.stringify({ id: 1, method, params }));
@@ -259,4 +261,5 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
   test("the reloaded page's process hangs: the hub opens anew by itself, at its chat, the draft kept",
     { skip, timeout: 240000 }, () => nothingKept(steps.hung));
   test("the page opened anew hangs too: the window says so, with Try again", { skip, timeout: 240000 }, () => nothingKept(steps.hungTwice));
+  endsTests({ skip, nothingKept, core, cdp, until, screen, adb, stand, targets, tell, ask, mark, shownPage, opensAt, drawn, left });
 }

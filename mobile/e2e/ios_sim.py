@@ -888,12 +888,12 @@ class Run:
             finally:   # a test that failed half-way runs none of its own cleaning
                 over.set()
                 th.join(30)
-                for n in ("hold-stream", "hang-now", "try-again", "open-now", "shoot-now"):
+                for n in ("hold-stream", "hold-page", "hang-now", "reload-now", "try-again", "open-now", "shoot-now"):
                     if os.path.exists(os.path.join(self.tmp, n)):
                         os.remove(os.path.join(self.tmp, n))
 
     HUNG = ("test4sAReloadedPageThatHangsGoesAnew", "test4xHungTwiceSaysSo", "test4tTryAgainBesideTheLoading",
-            "test4uASlowStateIsWaitedFor")
+            "test4uASlowStateIsWaitedFor", "test4wAskedBeforeTheNewDocument")
 
     def close(self):
         for n in list(self.procs):

@@ -431,6 +431,7 @@ class Run:
         self.check("download from Files: the file came", os.path.isdir(downloads), downloads)
         left = [os.path.join(d, n) for d, _, fs in os.walk(downloads) for n in fs]
         self.check("download from Files: no file left after the share sheet", not left, str(left)[:500])
+        self.ways_out()
 
     def ways_out(self):
         """What opens over a chat and how it is left (WaysOutE2E.swift): a session with a picture it sent, a document, a page
@@ -559,8 +560,7 @@ class Run:
         finally:
             self.env_extra = {}
             self.sh(["xcrun", "simctl", "ui", self.udid, "appearance", "light"])
-        self.files_download()
-        self.ways_out()
+        self.files_download()   # and what else opens over a chat (its end)
         # back from a plugin's view (Usage) at once and after the background loads no document anew; a page iOS ended in
         # the background comes back under the loading screen, on the view it was on (a tester, 13.12)
         self.ui("test49BackFromUsage")

@@ -45,7 +45,9 @@ attaches to each session's next message only what it has not seen yet; the page 
 - A file on a phone has one row of buttons, the rest under "…", and starts right below it; the "Files" page shows files on its
   first screen; a link to a file that is gone opens a page with a way out, on a computer too; a link from one Markdown document
   to another opens that document; the sign-in by password looks like the hub
-- Settings, Schedule and Skills on a phone: rows open by a press, texts are whole, nothing slides sideways
+- Settings, Schedule and Skills on a phone: a plugin opens by a press on its row, what a module or a plugin is for takes two
+  lines instead of three words, a browser says how many sessions use it, "Accounts" has no frame inside a frame, the offer of
+  a PIN is one row of fields, "What's new" no longer slides sideways, the calls of a skill are named
   All of these need `hub restart web files`; the app itself needs no update. A computer looks as before
 
 ### For sessions

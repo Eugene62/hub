@@ -108,7 +108,7 @@ extension HubE2E {
         try reloaded()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
         let t0 = Date(), retry = app.buttons["Try again"]
-        try chatAsked("s/maps/q32")
+        try chatAsked("s/maps-04")
         XCTAssertTrue(retry.waitForExistence(timeout: 20), "a long wait: Try again beside it")
         print("HUBE2E Try again beside the loading in \(Int(Date().timeIntervalSince(t0))) s")
         XCTAssertTrue(text("Loading the hub", 1), "still loading, not failed")
@@ -117,9 +117,9 @@ extension HubE2E {
         shot("slow-try-again")
         unset("hold-stream")
         retry.tap()
-        XCTAssertTrue(waitAddress("#/s/maps/q32", 60), "Try again opened the hub at the chat asked for: \(windowURL(2))")
+        XCTAssertTrue(waitAddress("#/s/maps-04", 60), "Try again opened the hub at the chat asked for: \(windowURL(2))")
         Thread.sleep(forTimeInterval: 3)
-        XCTAssertTrue(windowURL(5).hasSuffix("#/s/maps/q32"), "and it stays there")
+        XCTAssertTrue(windowURL(5).hasSuffix("#/s/maps-04"), "and it stays there")
         XCTAssertFalse(retry.exists, "the page is there")
         app.terminate()
     }

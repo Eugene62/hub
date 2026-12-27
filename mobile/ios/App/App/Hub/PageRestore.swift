@@ -138,6 +138,12 @@ final class PageRestore {
     /// The window's loading screen over a page that is gone, watched until the new one is there (backWatch).
     private func cover(_ window: HubWindow) {
         window.loading.again()
+        watchAnew()
+    }
+
+    /// A load of a page that was there once, under the loading screen: its time is watched, its first state looked for as
+    /// soon as its document is in.
+    func watchAnew() {
         backGen += 1
         backWatching = true
         backWatch(gen: backGen)

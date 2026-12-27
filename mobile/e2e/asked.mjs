@@ -90,10 +90,10 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
         for (const [i, gap] of [140, 120, 135].entries()) {
           await reloaded(port, "hold-files");
           await until("the loading screen over the page that is on its way", loadingUp);
-          await ask(gap, `s/maps/q${i}1`, `s/maps/q${i}2`);
+          await ask(gap, `s/maps-${i}1`, `s/maps-${i}2`);
           fs.rmSync(mark("hold-files"), { force: true });
           await until("the list drawn again", () => drawn(port), 30000);
-          await opensAt(`#/s/maps/q${i}2`);
+          await opensAt(`#/s/maps-${i}2`);
         }
       } finally {
         await left();
@@ -107,7 +107,7 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
         const port = await shownPage();
         await reloaded(port, "hold-stream");
         const t0 = Date.now();
-        await ask(0, "s/maps/q31");
+        await ask(0, "s/maps-31");
         const [x, took] = await says("Try again beside the loading", AGAIN, t0, 30000);
         assert.ok(took > 8 && took < 20, `about 10 s, the dump of the screen takes its own: ${took}`);
         assert.match(x, WAITS, "still loading, not failed");
@@ -115,7 +115,7 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
         shot("slow-try-again");
         fs.rmSync(mark("hold-stream"), { force: true });
         tapText(x, "Try again");
-        const now = await opensAt("#/s/maps/q31");
+        const now = await opensAt("#/s/maps-31");
         await until("its state", () => drawn(now), 30000);
       } finally {
         await left();
@@ -131,7 +131,7 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
         adb("logcat", "-c");
         const docs = () => fs.readFileSync(mark("requests.log"), "utf8").split("\n").filter((l) => /GET \/(\?\S*)? HTTP/.test(l)).length;
         const before = docs(), t0 = Date.now();
-        await ask(0, "s/maps/q61");
+        await ask(0, "s/maps-61");
         const [x] = await says("Try again beside a hub that starts", AGAIN, t0, 30000);
         assert.match(x, WAITS, "still loading, not failed");
         fs.rmSync(mark("hold-page"), { force: true });
@@ -139,7 +139,7 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
         const born = await waiting(port);
         await sleep(Math.max(0, 18000 - (Date.now() - t0)));
         fs.rmSync(mark("hold-stream"), { force: true });
-        await opensAt("#/s/maps/q61");
+        await opensAt("#/s/maps-61");
         await until("its state", () => drawn(port), 30000);
         await until("the loading screen gone by itself", () => !loadingUp());
         assert.equal(await cdp(`127.0.0.1:${port}`, "performance.timeOrigin"), born, "the same page");
@@ -156,7 +156,7 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
       try {
         const port = await shownPage();
         sh("rm -f files/e2e-nothing-kept");   // a window left lives on hidden
-        for (const [place, hidden] of [["s/maps/q51", 0], ["s/maps/q52", 55000]]) {
+        for (const [place, hidden] of [["s/maps-51", 0], ["s/maps-52", 55000]]) {
           await reloaded(port, "hold-stream");
           const born = await until("its files are in, its state is not", () => cdp(`127.0.0.1:${port}`,
             "document.readyState === 'complete' && document.documentElement.dataset.snap === '' && performance.timeOrigin", 3000), 30000);
@@ -224,13 +224,13 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
         const port = await shownPage();
         await reloaded(port, "hold-stream");
         await waiting(port);
-        await ask(0, "s/maps/q41");
+        await ask(0, "s/maps-41");
         adb("logcat", "-c");
         adb("shell", "log", "-t", "HubWindow", "e2e: hangs");
         const t0 = Date.now();
         await hang(port);
         await until("the hub opens anew", () => /process hangs: the hub opens anew[^]*a wait starts/.test(log()), 20000);
-        const second = await until("the second page", async () => (await targets()).find((x) => x.url.endsWith("#/s/maps/q41"))?.url.split(":")[2].replace(/\D.*$/, ""), 20000);
+        const second = await until("the second page", async () => (await targets()).find((x) => x.url.endsWith("#/s/maps-41"))?.url.split(":")[2].replace(/\D.*$/, ""), 20000);
         await waiting(second);
         await hang(second);
         const [x] = await says("stopped answering, with Try again", HUNG, t0, 40000);
@@ -241,7 +241,7 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
         assert.match(screen(), AGAIN, "no third try by itself");
         fs.rmSync(mark("hold-stream"), { force: true });
         tapText(x, "Try again");
-        const now = await opensAt("#/s/maps/q41");
+        const now = await opensAt("#/s/maps-41");
         await until("its state", () => drawn(now), 30000);
       } finally {
         await left();

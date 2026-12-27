@@ -675,11 +675,12 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     /// The page: loaded (again after "Try again": the hub's page itself, then where the one before it was — an address that
     /// differs in its # only would load nothing).
     func start() {
-        let start = restore.lastPage == nil ? hub.start : hub.web
-        if restore.lastPage != nil { wanted = place }
+        let again = restore.lastPage != nil, start = again ? hub.web : hub.start
+        if again { wanted = place }
         loadBegan = ProcessInfo.processInfo.systemUptime
         loading.loading()
         restore.startOver()
+        if again { restore.watchAnew() }
         guard let secret else {
             load(start)
             return

@@ -637,8 +637,9 @@ class HubWindow(
     /** The page: loaded (again after "Try again": the hub's page itself, then where the one before it was — an address that
      *  differs in its # only would load nothing). */
     fun start() {
-        val start = if (web.url == null) hub.start else hub.web
-        if (web.url != null) wanted = place
+        again = web.url != null
+        val start = if (again) hub.web else hub.start
+        if (again) wanted = place
         replaced()
         loading.loading()
         val secret = hub.launchSecret
@@ -676,6 +677,8 @@ class HubWindow(
     private var destroyed = false
     /** The pages that came under the loading screen after the first (onPageStarted): a look belongs to the last of them. */
     private var covers = 0
+    /** The window loads a page that was there once: its document is looked at as one of a page that reloaded itself (live). */
+    private var again = false
     /** The loads waited for (staged): a look and the count of its time belong to the last of them. */
     private var waits = 0
     /** The page that was there is being loaded anew, under the loading screen. */
@@ -715,9 +718,12 @@ class HubWindow(
         // turns into a download; never for a change of the address inside the page, nor over a picture or a video of the
         // hub's opened in the window
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-            if (hub.direct || loading.stage != LoadingView.Stage.READY || origin(url) != origin(hub.web) || !LinkPolicy.isPage(url)) return
-            Log.i(TAG, "the page reloads itself")
-            loading.loading()
+            if (hub.direct || origin(url) != origin(hub.web) || !LinkPolicy.isPage(url)) return
+            if (loading.stage == LoadingView.Stage.READY) {
+                Log.i(TAG, "the page reloads itself")
+                loading.loading()
+            } else if (!again || loading.stage != LoadingView.Stage.LOADING) return
+            again = false
             covers += 1
             live(view, covers)
         }

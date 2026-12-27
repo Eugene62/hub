@@ -10,7 +10,7 @@
     .strip-fyi-send, .bus-head > *, .plugin-actions > *, .head.two-rows > *))::after { content: ""; position: absolute; inset-block: min(0px, calc((100% - 44px) / 2)); inset-inline: min(0px, calc((100% - 44px) / 2)); }
 
   /* the window of a secret takes the whole screen: its head stands under the notch, its foot over the home bar */
-  html.in-app .sec-dlg-head { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
+  html.in-app .sec-dlg-head { padding-top: calc(var(--space-250) + env(safe-area-inset-top, 0px)); }
   html.in-app .sec-dlg-foot .btn { min-height: 44px; padding-inline: 16px; }
 
   /* a direction's board in Clean: "Feed | Board" is the first row under the header, the only way back to the feed in sight. A later

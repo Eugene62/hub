@@ -65,6 +65,8 @@ class LoadingView(context: Context, private val name: String, private val dark: 
     val platesUp get() = visibility == View.VISIBLE && skeleton.visibility == View.VISIBLE
     /** It covers the window (true) or has gone (false). */
     var onCover: ((Boolean) -> Unit)? = null
+    /** The page is there. */
+    var onReady: (() -> Unit)? = null
 
     init {
         setBackgroundColor(ground)
@@ -262,6 +264,7 @@ class LoadingView(context: Context, private val name: String, private val dark: 
     fun ready() {
         stage = Stage.READY
         away()
+        onReady?.invoke()
     }
 
     companion object {

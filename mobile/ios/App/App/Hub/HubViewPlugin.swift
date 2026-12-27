@@ -646,6 +646,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         w.onRetry = { [weak self] id in self?.live[id]?.retry?() }
         w.onGone = { [weak self] id in self?.gone(id) }
         w.onMute = { [weak self] id in self?.live[id]?.proxy.map { self?.lost($0) } }
+        w.onHung = { [weak self] id in if let self, let e = self.live[id] { self.anew(e) } }
         w.onBringBack = { [weak self] id in self?.live[id]?.proxy?.answerFromPhone() }
         live[hub.id] = e
         bringUp(e, in: host, hubs: nil)
@@ -792,14 +793,23 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
             // a window that ended may still report from its thread
             guard let self, let e = self.live.values.first(where: { $0.proxy === p }) else { return }
             NSLog("HubProxy lost: the window stops, the hub opens anew")
-            let wasShown = self.shown === e
-            e.window.halt()
-            self.end(e, "lost")
-            if wasShown { self.failed("lost", route: e.id) }
+            self.anew(e)
         }
     }
 
-    func failed(_ reason: String, route: String) { notifyListeners("failed", data: ["id": route, "reason": reason]) }
+    /// The window ends with its page; the one on the screen is opened anew by the shell, at the place it was asked for.
+    private func anew(_ e: Live) {
+        let wasShown = shown === e, to = e.window.place
+        e.window.halt()
+        end(e, "lost")
+        if wasShown { failed("lost", route: e.id, to: to) }
+    }
+
+    func failed(_ reason: String, route: String, to: String? = nil) {
+        var data = ["id": route, "reason": reason]
+        if let to { data["to"] = to }
+        notifyListeners("failed", data: data)
+    }
     func revoked(route: String) { notifyListeners("revoked", data: ["id": route]) }
 }
 

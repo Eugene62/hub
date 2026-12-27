@@ -19,6 +19,8 @@ final class LoadingView: UIView {
     var onBack: (() -> Void)?
     /// It covers the window again, or starts going from it (`covering` changed): the status bar's icons follow its ground.
     var onCover: (() -> Void)?
+    /// The page is there (after onCover, when the screen went only now).
+    var onReady: (() -> Void)?
     /// The plates; the window keeps their top, their bottom and their ground as its page's (HubWindow.viewDidLayoutSubviews).
     let skeleton = SkeletonView()
     private let body = UIStackView()
@@ -261,5 +263,6 @@ final class LoadingView: UIView {
     func ready() {
         stage = .ready
         away()
+        onReady?()
     }
 }

@@ -42,6 +42,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.icons8.hub.mobile.R
@@ -142,7 +143,7 @@ class HubWindow(
     /** The loading screen covers the window (its ground is the bars' then). */
     private var covered = true
     /** The window's own screen until the page is there (connecting, loading, why it stopped). */
-    val loading = LoadingView(activity, hub.name.ifEmpty { hub.id }, dark, { host.retry(hub.id) }, { close("back") })
+    val loading = LoadingView(activity, hub.name.ifEmpty { hub.id }, dark, { tryAgain() }, { close("back") })
 
     /** The strip with the hub's name over the page (stripFor decides whether it stays). */
     private lateinit var strip: View
@@ -159,6 +160,7 @@ class HubWindow(
             // or it stopped and shows its words on the bare ground (a failure's cancelled fade never ends in onCover(false))
             if (!loading.platesUp) placePlates()
         }
+        loading.onReady = ::arrived
         configure()
         web.setBackgroundColor(background)   // no white flash before the page paints
         // the page lives below the strip with the hub's name; the loading screen covers both (stripFor may take the strip away)
@@ -510,9 +512,50 @@ class HubWindow(
 
     /** A place of the page (a session, a question: a push's tap, a link) in a window already open. */
     fun go(to: String) {
-        if (destroyed) return
-        if (reloading) { main.postDelayed({ go(to) }, 150); return }   // its page on its way: goes there once it came
-        if (TO.matches(to)) web.evaluateJavascript("location.hash = ${PageScript.string("#/$to")}", null)
+        if (destroyed || !TO.matches(to)) return
+        if (loading.stage == LoadingView.Stage.READY) show(to) else wanted = to   // its page on its way: goes there once it came
+    }
+
+    private fun arrived() {
+        came = true
+        wanted?.let { show(it) }
+        wanted = null
+    }
+
+    private fun show(to: String) = web.evaluateJavascript("location.hash = ${PageScript.string("#/$to")}", null)
+
+    /** Where a push or a link last asked to go while the page was on its way: kept until the page is there, for "Try again". */
+    private var wanted: String? = null
+    private var came = false   // its page was there once: the place it was opened at is behind it
+    /** Where the hub is to open when this window goes anew: null — at its start. */
+    val place get() = wanted ?: if (came) null else hub.to
+
+    /** "Try again". A page whose process hangs lets no load in either: it is asked first, and one that does not answer in
+     *  ANSWER_IN is given up with its process — onRenderProcessGone ends the window, the hub opens anew. */
+    private fun tryAgain() {
+        if (web.url == null) return host.retry(hub.id)   // no page yet: nothing to hang
+        loading.loading()
+        var asked = true
+        web.evaluateJavascript("1") {
+            if (asked && !destroyed) host.retry(hub.id)
+            asked = false
+        }
+        main.postDelayed({
+            if (asked && !destroyed) endHung()
+            asked = false
+        }, ANSWER_IN)
+    }
+
+    /** The process is this hub's alone only with a profile of its own: without profiles the shell's page lives in it too,
+     *  and its end would be the app's. Files' page may live there: it goes first, or its end would be the app's as well. */
+    private fun endHung() {
+        Log.w(TAG, "the page's process hangs: the hub opens anew")
+        files.destroy()
+        val ended = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE) &&
+            WebViewCompat.getWebViewRenderProcess(web)?.terminate() == true
+        if (!ended) host.gone(hub.id)
     }
 
     /** The page: loaded (again after "Try again"). */
@@ -554,6 +597,8 @@ class HubWindow(
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     /** The pages that came under the loading screen after the first (onPageStarted): a look belongs to the last of them. */
     private var covers = 0
+    /** The waits for the hub's state (waitForState): a look and the count of its time belong to the last of them. */
+    private var waits = 0
     /** The page that was there is being loaded anew, under the loading screen. */
     val reloading get() = loading.seen && (loading.stage == LoadingView.Stage.LOADING || loading.stage == LoadingView.Stage.STATE)
 
@@ -669,13 +714,29 @@ class HubWindow(
             }
         }
 
-        /** The loading screen stays until the page shows the hub's state, not only its files; in STATE_FOR — why not. The
-         *  wait is counted look by look, a second at most for each: a frozen app's time is not the page's. */
-        private fun waitForState(view: WebView, since: Long, waited: Long = 0) {
-            if (loading.stage != LoadingView.Stage.STATE) return
-            val looked = SystemClock.elapsedRealtime()
+        /** The loading screen stays until the page shows the hub's state, not only its files; in STATE_FOR — why not. */
+        private fun waitForState(view: WebView, since: Long) {
+            waits += 1
+            stateWatch(waits)
+            lookForState(view, since, waits)
+        }
+
+        /** The wait's end is counted by the app, not by the page's answers: a page whose process hangs gives none. In
+         *  looks: a frozen app looks at nothing, and its time in the background is not the page's. */
+        private fun stateWatch(wait: Int, looks: Int = 0) {
+            if (destroyed || wait != waits || loading.stage != LoadingView.Stage.STATE) return
+            if (looks * 500L > STATE_FOR) {
+                Log.w(TAG, "state not in ${STATE_FOR / 1000} s")
+                return loading.failed("state")
+            }
+            val front = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            main.postDelayed({ stateWatch(wait, if (front) looks + 1 else looks) }, 500)
+        }
+
+        private fun lookForState(view: WebView, since: Long, wait: Int) {
+            if (wait != waits || loading.stage != LoadingView.Stage.STATE) return
             view.evaluateJavascript("[$STATE_PROBE, $DRAWN_PROBE].join(',')") { v ->
-                if (loading.stage != LoadingView.Stage.STATE) return@evaluateJavascript
+                if (wait != waits || loading.stage != LoadingView.Stage.STATE) return@evaluateJavascript
                 val a = (v?.trim('"') ?: "").split(',')
                 val s = a.getOrNull(0) ?: ""
                 if (a.getOrNull(1) == "true" && loading.covering) loading.drawn()   // the page's first screen is there: the ground goes, once
@@ -685,13 +746,8 @@ class HubWindow(
                         Log.i(TAG, "state ($s) in $took ms")
                         loading.ready()
                     }
-                    waited > STATE_FOR -> {
-                        Log.w(TAG, "state not in ${STATE_FOR / 1000} s ($s)")
-                        loading.failed("state")
-                    }
                     // looked at often until the first screen is drawn (the ground is over it), then as before
-                    else -> view.postDelayed({ waitForState(view, since, waited + minOf(1000L, SystemClock.elapsedRealtime() - looked)) },
-                        if (loading.covering) 50L else 250L)
+                    else -> view.postDelayed({ lookForState(view, since, wait) }, if (loading.covering) 50L else 250L)
                 }
             }
         }
@@ -841,6 +897,7 @@ class HubWindow(
         const val STATE_FOR = 45_000L   // ms the hub's first state may take after its page (megabytes on a big hub)
         /** What the page says (STATE_PROBE) when there is nothing left to wait for. */
         private val LIVE_STATES = setOf("ok", "old", "cached", "signin")
+        const val ANSWER_IN = 3_000L    // ms a page may take to say it is alive before "Try again" loads into it
         const val KEPT_FOR = 15_000L    // ms the page's kept screen is looked for before its load (then the load decides)
         /** The page's answer for the strip (PageProbe.steps): its styles, "Hubs" in ☰ (class app-switch) and its own
          *  switcher of hubs (meta hub-app-switcher "page"). */

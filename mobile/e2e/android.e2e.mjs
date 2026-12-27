@@ -23,6 +23,7 @@ import * as views from "./views.mjs";
 import * as grab from "./grabs.mjs";
 import { filesStep } from "./files.mjs";
 import { reloadStep } from "./reload.mjs";
+import { askedTests } from "./asked.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const core = path.join(here, "..", "..");
@@ -934,6 +935,8 @@ const loadingUp = () => views.shown(execFileSync(path.join(ANDROID, "platform-to
   ["-s", SERIAL, "shell", "dumpsys", "activity", "top"], { encoding: "utf8", maxBuffer: 64 << 20 }), PKG, `${PKG}.hubview.LoadingView`);
 
 const tapText = (xml, text) => adb("shell", "input", "tap", ...views.middleOf(xml, text));
+askedTests({ skip, nothingKept, cdp, until, windowPage, loadingUp, screen, tapText, adb, sh, route: ROUTE,
+  stand: () => ({ tmp, devtools, web }) });
 
 // the hub out of reach: the window opens at once with the hub's name and says why, with "Try again" — no trip back to
 // the list; once the hub is there again, "Try again" brings the page and the open call is answered then. (A hub whose

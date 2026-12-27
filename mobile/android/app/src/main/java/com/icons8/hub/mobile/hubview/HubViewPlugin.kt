@@ -612,8 +612,9 @@ class HubViewPlugin : Plugin() {
     private fun gone(id: String) {
         val e = live[id] ?: return
         val wasShown = shown === e
+        val to = e.window.place   // where its page was on its way to
         end(e, "gone", notify = false)
-        if (wasShown) notifyListeners("failed", JSObject().put("id", id).put("reason", "lost"))
+        if (wasShown) notifyListeners("failed", JSObject().put("id", id).put("reason", "lost").apply { to?.let { put("to", it) } })
     }
 
     /** A window ends for good: off the screen, its WebView and proxy gone, its open call answered "closed". */

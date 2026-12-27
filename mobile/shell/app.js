@@ -600,9 +600,9 @@ HubView?.addListener("path", (e) => {
 HubView?.addListener("failed", async (e) => {
   await HubView.close({ id: e.id, drop: true });
   // the window's proxy lost a port in the background (iOS), or its page's process was taken: the window stopped; the
-  // hub opens anew — a new proxy and a new launch secret (the audit, 08.12)
+  // hub opens anew — a new proxy and a new launch secret (the audit, 08.12) — at the chat its page was on its way to
   const hub = e.reason === "lost" && load(localStorage).find((h) => h.id === e.id);
-  if (hub) return open(hub);
+  if (hub) return open(hub, String(e.to || ""));
   if (e.reason === "unreachable" && e.id) ui.down[e.id] = true;   // which one did not answer: its row says so
   say(failure(e.reason));
 });

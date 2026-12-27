@@ -809,6 +809,11 @@ class Run:
         self.ui("test4jAReloadWithNoStateSaysSo")
         # and a page brought back whose document the hub does not answer (fakehub's hold-page mark)
         self.ui("test4kAPageBroughtBackWithNoDocumentSaysSo")
+        # a page that reloaded itself and hangs, or waits for the hub's state (HungE2E.swift): said by the app's own count,
+        # "Try again" opens the chat asked for meanwhile; a slow hub is waited for
+        self.ui("test4sAReloadedPageThatHangsSaysSo")
+        self.ui("test4tTryAgainOpensTheChatAskedFor")
+        self.ui("test4uASlowStateIsWaitedFor")
         # a page that reloaded itself as the person left: its files refused, it is loaded again on the return
         self.ui("test4nAPageCaughtReloadingComesAgain")
         # one of the page's scripts lost on the way: the page is loaded once more

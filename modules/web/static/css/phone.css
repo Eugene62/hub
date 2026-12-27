@@ -34,7 +34,7 @@
   html.in-app dialog[open]:not(.sec-dlg, .askbox) { max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     margin-block: auto; padding-bottom: 0; }
   html.in-app #confirm-dlg[open] { padding-bottom: 4px; }
-  html.in-app dialog:not(.sec-dlg, .askbox) form > .btns { position: sticky; bottom: 0; z-index: 1; margin-inline: -4px; padding: 12px 4px 20px; background: inherit; }
+  html.in-app dialog:not(.sec-dlg, .askbox) form > .btns { position: sticky; bottom: 0; z-index: 1; margin-inline: -4px; padding: 12px 4px var(--space-500); background: inherit; }
   html.in-app dialog:not(.sec-dlg, .askbox) form { background: var(--card); }
   html.in-app dialog:not(.sec-dlg, .askbox) form > .btns > .btn { min-height: 44px; padding-inline: 16px; }
 }

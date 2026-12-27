@@ -77,6 +77,7 @@
   .kit-row > .kit-n, .kit-cols { display: none; }
   .kit-calls { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); flex-basis: 100%; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
   html main > .head > .kit-period { overflow: visible; }
+  html.th-clean main > .head > .kit-period { margin-inline-start: 12px; }   /* on the line of the page's text: clear of the 16 px strip the back gesture starts from */
   .kit-period button { position: relative; }
   .kit-period button::after { content: ""; position: absolute; inset: -4px 0 -20px; }   /* down: the back button is over it */
 

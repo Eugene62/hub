@@ -38,7 +38,8 @@ final class SocketStream: ByteSource {
 /// without the launch secret's cookie, or with another Host, is refused with 403 and never reaches the hub.
 final class LoopbackProxy {
     protocol Events: AnyObject {
-        func failed(_ reason: String)
+        /// `asked` — when (system uptime) the page's document was asked for.
+        func failed(_ reason: String, asked: TimeInterval)
         func revoked()
         /// One answer of the hub carried to the WebView whole (the window's loading bar counts them).
         func answered()
@@ -592,6 +593,7 @@ final class LoopbackProxy {
         if whole {
             headers.removeAll { ["if-none-match", "if-modified-since"].contains($0.name.lowercased()) }
         }
+        let asked = ProcessInfo.processInfo.systemUptime
         let withBody = req.body != nil || ["POST", "PUT", "PATCH"].contains(req.method)
         let head = client.head(method: req.method, target: req.target, files: files, headers: headers,
                                bodyLength: withBody ? (req.stream?.length ?? req.body?.count ?? 0) : nil)
@@ -628,7 +630,7 @@ final class LoopbackProxy {
         case let .failed(reason, error):
             NSLog("HubProxy hub: \(reason) (\(error))")
             // the page's own document only: Files' failing document is Files' (their sheet), not the window's
-            if ProxyAnswer.failTells(web: !files, dest: req.header("Sec-Fetch-Dest")) && isOpen { events?.failed(reason) }
+            if ProxyAnswer.failTells(web: !files, dest: req.header("Sec-Fetch-Dest")) && isOpen { events?.failed(reason, asked: asked) }
             if let entry {   // kept on the phone: "it goes when the hub answers", not "it may have arrived"
                 resend?.waiting()
                 return try writeApp(AppRoutes.kept(entry), req, to: s)
@@ -798,7 +800,7 @@ final class LoopbackProxy {
             case .drop: store.remove(name)
             }
         } catch {
-            if (error as? ChannelFailure)?.reason == "key_changed", isOpen { events?.failed("key_changed") }
+            if (error as? ChannelFailure)?.reason == "key_changed", isOpen { events?.failed("key_changed", asked: ProcessInfo.processInfo.systemUptime) }
         }
     }
 

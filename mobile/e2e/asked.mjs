@@ -180,7 +180,7 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
     /** The reloaded page's process hangs before its state is in: the hub opens anew by itself in seconds, at the chat it was
      *  at, what was typed there kept; another hub's window, hidden, and the list of hubs live on. */
     async hung() {
-      const other = String(stand().web), typed = "half a phrase about the pier";
+      const other = String(stand().web), typed = "the tiles wait for a word";
       execFileSync("python3", [path.join(core, "mobile", "test", "perf_seed.py"), path.join(stand().tmp, "state"), "--feed", "pier", "--turns", "10"], { cwd: core });
       adb("reverse", `tcp:${other}`, `tcp:${other}`);
       try {
@@ -193,7 +193,7 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
         await until("the first hub again, at its chat", async () => (await windowPage()).endsWith(":" + port + "/#/s/pier"));
         sh("touch files/e2e-nothing-kept");
         await until("the field", () => cdp(`127.0.0.1:${port}`, "!!document.getElementById('msg')"));
-        await cdp(`127.0.0.1:${port}`, `(() => { const t = document.getElementById('msg'); t.focus(); document.execCommand('insertText', false, '${typed}'); return 1; })()`);
+        await cdp(`127.0.0.1:${port}`, `(() => { const t = document.getElementById('msg'); t.focus(); t.select(); document.execCommand('insertText', false, '${typed}'); return 1; })()`);
         await sleep(1500);
         await reloaded(port, "hold-stream");
         await waiting(port);

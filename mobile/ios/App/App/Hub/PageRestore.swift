@@ -191,6 +191,8 @@ final class PageRestore {
     /// The window loads the page itself, at the open or by "Try again": a load of ours a moment away gives way to it.
     func startOver() {
         anewGen += 1
+        backGen += 1
+        backWatching = false
         emptying = false
         afresh()
     }

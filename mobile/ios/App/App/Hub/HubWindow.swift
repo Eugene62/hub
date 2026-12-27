@@ -209,7 +209,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         loading.onCover = { [weak self] in
             guard let self else { return }
             parent?.setNeedsStatusBarAppearanceUpdate()
-            if !loading.covering, let to = wanted { show(to) }
+            if !loading.covering, loading.stage != .ready, let to = wanted { show(to) }   // (.ready: staged)
         }
         loading.onStage = { [weak self] was in self?.staged(from: was) }
         staged(from: loading.stage)   // the first wait began with the screen
@@ -509,6 +509,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     private var wait = PageWait()
     private var waitGen = 0
     private var hung = false   // the page's process answers nothing
+    /// When the window began its last load of the page: a failure of one before it is no news.
+    private(set) var loadBegan: TimeInterval = 0
 
     /// Somebody waits: the window is on the screen, the app in front. A hidden window's page lets its stream go after a while.
     var waitedFor: Bool { view.window != nil && UIApplication.shared.applicationState != .background }
@@ -525,8 +527,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
             waitGen += 1
             NSLog("HubTiming the page answered within %d ms", Int(wait.longest * 1000))
             guard loading.stage == .ready else { return }
-            if loading.covering, let to = wanted { show(to) }   // (else shown as the screen went)
-            wanted = nil
+            if let to = wanted { show(to) }   // (else shown as the screen went)
             onThere?(hub.id)
         }
     }
@@ -655,6 +656,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     /// is an answer: the process is gone, a load starts another.)
     private func tryAgain() {
         if hung { onHung?(hub.id); return }
+        loadBegan = ProcessInfo.processInfo.systemUptime
+        restore.startOver()   // the watch of the load it replaces ends
         loading.retried()
         wait = PageWait()
         guard web.url != nil else { onRetry?(hub.id); return }   // no page yet: nothing to hang
@@ -674,6 +677,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     func start() {
         let start = restore.lastPage == nil ? hub.start : hub.web
         if restore.lastPage != nil { wanted = place }
+        loadBegan = ProcessInfo.processInfo.systemUptime
         loading.loading()
         restore.startOver()
         guard let secret else {
@@ -717,8 +721,13 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         if loading.stage != .ready { wanted = to }
         if !loading.covering { show(to) }   // else its page is on its way: goes there as the screen goes, nothing loaded twice
     }
-    private func show(_ to: String) { web.evaluateJavaScript("location.hash = " + Self.quote("#/" + to)) }
-    /// Where a push or a link last asked to go while the page was on its way: kept until the page is there, for "Try again".
+    /// The page goes there; once it did, the place is the page's own (lastPage), and the person may move on from it.
+    private func show(_ to: String) {
+        web.evaluateJavaScript("location.hash = " + Self.quote("#/" + to)) { [weak self] _, error in
+            if let self, error == nil, wanted == to { wanted = nil }
+        }
+    }
+    /// Where a push or a link last asked to go while the page was on its way, until the page went there: for "Try again".
     private var wanted: String?
     /// Where the hub is to open when this window loads or goes anew: the chat asked for, else the one its page was at; nil — at
     /// its start.

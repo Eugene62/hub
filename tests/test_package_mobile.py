@@ -292,7 +292,9 @@ class LoadingScreen(unittest.TestCase):
         # shell's page lives in it too, the process is left alone
         hung = self.body(kt, "private fun endHung()")
         self.assertLess(hung.index("files.destroy()"), hung.index(".terminate()"))
-        self.assertLess(hung.index("WebViewFeature.MULTI_PROFILE"), hung.index(".terminate()"))
+        self.assertLess(hung.index("ownProcess() &&"), hung.index(".terminate()"))
+        self.assertIn("ownProcess() && host.mayGoAnew(hub.id)", self.body(kt, "private fun hangs()"))   # nor does it go anew by itself
+        self.assertIn("private fun ownProcess() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&", kt)
         self.assertIn('return open(hub, String(e.to || ""))', self.read("shell", "app.js"))   # at its chat
 
     def test_a_long_wait_names_the_hub_and_its_step_and_a_screen_reader_hears_one_label(self):

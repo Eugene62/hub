@@ -140,7 +140,7 @@ class HubViewPlugin : Plugin() {
             return call.reject("bad hub", "bad_hub")
         }
         val web = scheme + "://" + u.rawAuthority
-        show(call, HubWindow.Hub(id, name, web, null, direct = true), null, null, sig)
+        show(call, HubWindow.Hub(id, name, web, null, to = call.getString("to"), direct = true), null, null, sig)
     }
 
     /** Each hub's window has its own WebView profile (cookies, storage, cache) only where the system WebView has
@@ -202,9 +202,9 @@ class HubViewPlugin : Plugin() {
         val events = object : LoopbackProxy.Events {
             // the page's own document could not come: a changed key is the list's to say (the window closes); the rest
             // — no network, no hub, a broken channel — the window's loading screen says, with "Try again"
-            override fun failed(reason: String) {
+            override fun failed(reason: String, asked: Long) {
                 if (reason == "key_changed") me?.let { tell(it, "failed", reason) }
-                else activity.runOnUiThread { me?.takeIf { live[route] === it }?.window?.loading?.failed(reason) }
+                else activity.runOnUiThread { me?.takeIf { live[route] === it }?.window?.failed(reason, asked) }
             }
             override fun revoked() { me?.let { tell(it, "revoked") } }
             override fun signedIn() { me?.let { signedIn(it, hubPaths, channel.webBase) } }

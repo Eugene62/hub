@@ -472,7 +472,7 @@ async function open(hub, to = "") {
     const all = load(localStorage), colors = hubColors(localStorage, all.map((h) => h.id));
     const hubs = all.map((h) => ({ id: h.id, name: h.name || h.id, color: colors[h.id] }));
     const r = hub.address
-      ? await HubView.open({ id: hub.id, name: hub.name || "", address: hub.address, hubs })
+      ? await HubView.open({ id: hub.id, name: hub.name || "", address: hub.address, to: to || undefined, hubs })
       : hub.channel
       ? await HubView.open({ id: hub.id, name: hub.name || "", channel: hub.channel, ports: hub.ports || undefined,
         to: to || undefined, hubs })

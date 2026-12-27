@@ -56,8 +56,9 @@ class LoopbackProxy(
     // the headers of the page's last stream request (its language, its cookies): the keeper's own asks them of the hub
     @Volatile private var streamHeaders: List<Pair<String, String>> = emptyList()
     interface Events {
-        /** The page's own document could not come: the window shows the reason (offline, key_changed…). */
-        fun failed(reason: String)
+        /** The page's own document, `asked` for then (nanoTime, ms), could not come: the window shows the
+         *  reason (offline, key_changed…). */
+        fun failed(reason: String, asked: Long)
         /** The hub answered 403 device_revoked: this phone is no longer paired with it. */
         fun revoked()
         /** One answer of the hub carried to the WebView whole (the window's loading bar counts them). */
@@ -277,6 +278,7 @@ class LoopbackProxy(
                       out: java.io.OutputStream): Boolean {
         // the owner's words with their client_id in the header (spec d3626933 §2.4): on the disk before they go
         val kept = if (port == webPort) outbox?.admit(req.method, req.target, req.headers, req.body) else null
+        val asked = System.nanoTime() / 1_000_000
         val resp = try {
             send(to, req, port)
         } catch (e: InterruptedException) {
@@ -286,7 +288,7 @@ class LoopbackProxy(
             Log.w(TAG, "hub: $reason ($e)")
             // the page's own document only: a stopped proxy's cut requests are no news, and Files' failing document
             // is Files' (their sheet over the page), not the window's
-            if (Answer.failTells(port == webPort, dest) && open) events.failed(reason)
+            if (Answer.failTells(port == webPort, dest) && open) events.failed(reason, asked)
             if (kept != null) {   // kept on the phone: "it goes when the hub answers", not "it may have arrived"
                 resend?.waiting()
                 return writeApp(AppRoutes.kept(kept), req, out)
@@ -407,7 +409,7 @@ class LoopbackProxy(
         try {
             (paths?.execute(false, request) ?: client.newCall(request).execute()).use { r -> rechecked(name, r, e.lang) }
         } catch (ex: IOException) {
-            if (reason(ex) == "key_changed" && open) events.failed("key_changed")
+            if (reason(ex) == "key_changed" && open) events.failed("key_changed", System.nanoTime() / 1_000_000)
         } catch (ex: Exception) {
             if (open) Log.w(TAG, "revalidate: $ex")
         }

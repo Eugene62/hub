@@ -68,10 +68,11 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
 
         // the page's own document could not come: a changed key is the list's to say (the window ends); the rest — no
         // network, no hub, a broken channel — the window's loading screen says, with "Try again"
-        func failed(_ reason: String) {
+        func failed(_ reason: String, asked: TimeInterval) {
             DispatchQueue.main.async { [weak self] in
                 guard let self, let p = self.plugin, p.isLive(self) else { return }
                 if reason == "key_changed" { return p.tell(self, "failed", reason) }
+                if asked < self.window.loadBegan { return }   // of a load "Try again" has replaced
                 self.window.loading.failed(reason)
             }
         }
@@ -289,7 +290,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
               let host = c.host, !host.isEmpty, c.user == nil, c.password == nil, c.path.isEmpty || c.path == "/",
               c.query == nil, c.fragment == nil else { return call.reject("bad hub", "bad_hub") }
         let web = "\(scheme)://\(host.contains(":") ? "[\(host)]" : host)\(c.port.map { ":\($0)" } ?? "")"
-        show(call, HubWindow.Hub(id: id, name: name, web: web, files: nil, launchSecret: nil, to: nil, direct: true),
+        show(call, HubWindow.Hub(id: id, name: name, web: web, files: nil, launchSecret: nil, to: call.getString("to"), direct: true),
              proxy: nil, client: nil, sig: sig)
     }
 
@@ -423,7 +424,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     /// The events of a proxy before its window's Live holds them: none come (the proxy is not started yet).
     private static let placeholder = Placeholder()
     private final class Placeholder: LoopbackProxy.Events {
-        func failed(_ reason: String) {}
+        func failed(_ reason: String, asked: TimeInterval) {}
         func revoked() {}
         func answered() {}
         func lost(_ proxy: LoopbackProxy) {}

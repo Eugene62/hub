@@ -526,6 +526,18 @@ class HubWindow(
 
     private var wait = PageWait()
     private var hung = false   // the page's process answers nothing
+    private var loadBegan = 0L   // when the window began its last load of the page (nanoTime, ms)
+
+    /** A load of the window's own begins: the looks at the one before it end (live), its failure is no news. */
+    private fun replaced() {
+        loadBegan = System.nanoTime() / 1_000_000
+        covers += 1
+    }
+
+    /** The page's document, asked for then, could not come. */
+    fun failed(reason: String, asked: Long) {
+        if (asked >= loadBegan) loading.failed(reason)
+    }
 
     /** Somebody waits: the window is on the screen, the app in front. A hidden window's page lets its stream go after a while. */
     private val waitedFor get() = shown && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -573,7 +585,7 @@ class HubWindow(
     /** The page's process hangs: the hub opens anew by itself, once; the next time the window says so. */
     private fun hangs() {
         hung = true
-        val anew = host.mayGoAnew(hub.id)
+        val anew = ownProcess() && host.mayGoAnew(hub.id)   // else the shell, that opens it anew, may hang with it
         Log.w(TAG, "the page's process hangs: ${if (anew) "the hub opens anew" else "said"}")
         if (anew) endHung() else loading.failed("hung")
     }
@@ -594,6 +606,7 @@ class HubWindow(
      *  window, the hub opens anew. */
     private fun tryAgain() {
         if (hung) return endHung()
+        replaced()
         loading.retried()
         wait = PageWait()
         if (web.url == null) return host.retry(hub.id)   // no page yet: nothing to hang
@@ -611,12 +624,13 @@ class HubWindow(
 
     /** The process is this hub's alone only with a profile of its own: without profiles the shell's page lives in it too,
      *  and its end would be the app's. Files' page may live there: it goes first, or its end would be the app's as well. */
+    private fun ownProcess() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
+        WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER) &&
+        WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE)
+
     private fun endHung() {
         files.destroy()
-        val ended = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) &&
-            WebViewFeature.isFeatureSupported(WebViewFeature.GET_WEB_VIEW_RENDERER) &&
-            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_VIEW_RENDERER_TERMINATE) &&
-            WebViewCompat.getWebViewRenderProcess(web)?.terminate() == true
+        val ended = ownProcess() && WebViewCompat.getWebViewRenderProcess(web)?.terminate() == true
         if (!ended) host.gone(hub.id)
     }
 
@@ -625,6 +639,7 @@ class HubWindow(
     fun start() {
         val start = if (web.url == null) hub.start else hub.web
         if (web.url != null) wanted = place
+        replaced()
         loading.loading()
         val secret = hub.launchSecret
         if (secret == null) {

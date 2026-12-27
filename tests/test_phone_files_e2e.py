@@ -79,6 +79,8 @@ class FilesOnPhone(F.FilesInChrome):
         """Before: the phone showed the folder without a word (the reason was in the hidden window)."""
         see = self.phone(self.url("docs/none.md"), app="iOS")[-2]["eval"]
         self.assertTrue(see["text"] and see["close"], see)
+        got = self.phone(f"http://127.0.0.1:{self.port}/#/gone", {"eval": "document.querySelector('#acts .close').getAttribute('href')"}, app="iOS")
+        self.assertEqual(got[-3]["eval"], "#/")                                     # a root that is no more: to the list of folders
 
     def test_a_wide_window_keeps_its_row(self):
         see = self.page({"size": [1300, 800]}, {"go": self.url("docs/second.md")}, {"until": "!!document.querySelector('#acts .close')", "ms": 8000}, {"eval": LOOK})[-1]["eval"]

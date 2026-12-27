@@ -176,7 +176,7 @@ a.btn { color: var(--foreground); text-decoration: none; }
   .acts > .btn.icon-only { width: 44px; padding: 0; justify-content: center; }
   .acts > .btn.icon-only .icon { width: 20px; height: 20px; }
   .acts > :is(.fmore, .only-phone) { display: inline-flex; }
-  .acts > .fmore { font-size: var(--text-lg); color: var(--foreground); }
+  .acts > .fmore { color: var(--foreground); }
   .acts > .fmore[aria-expanded="true"] { background: var(--accent); }
   /* the switch keeps its look, a finger's 44 px around it */
   .acts .seg { overflow: visible; }
@@ -185,8 +185,8 @@ a.btn { color: var(--foreground); text-decoration: none; }
   .acts .seg button:first-child { border-start-start-radius: calc(var(--radius) - 1px); border-end-start-radius: calc(var(--radius) - 1px); }
   .acts .seg button:last-child { border-start-end-radius: calc(var(--radius) - 1px); border-end-end-radius: calc(var(--radius) - 1px); }
   .fpop { display: none; }
-  .fmore[aria-expanded="true"] + .fpop { display: block; position: absolute; top: calc(100% + 4px); inset-inline-end: var(--space-2); z-index: var(--z-menu);
-    width: min(320px, calc(100% - 2 * var(--space-2))); max-height: calc(100dvh - 76px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow-y: auto;
+  .fmore[aria-expanded="true"] + .fpop { display: block; position: fixed; top: 56px; inset-inline-end: var(--space-2); z-index: var(--z-menu);
+    width: min(320px, calc(100vw - 2 * var(--space-2))); max-height: calc(100dvh - 72px); overflow-y: auto;
     padding: var(--space-1); border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-lift); }
   .fpop .btn, .fpop .btn.icon-only { display: flex; width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 0; font-size: var(--text-sm); color: var(--foreground); }
   .fpop .btn .icon { display: none; }
@@ -203,6 +203,7 @@ a.btn { color: var(--foreground); text-decoration: none; }
   html.on-ios .acts > .close { order: -1; color: var(--foreground); }
   html.on-ios .acts > .close .icon { display: none; }
   html.on-ios .acts > .close .icon.back { display: block; width: 24px; height: 24px; }
+  html.in-app .fmore[aria-expanded="true"] + .fpop { top: calc(56px + env(safe-area-inset-top, 0px)); max-height: calc(100dvh - 72px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
   html.in-app .acts .to-hub { display: none; }
   [dir="rtl"] .acts > .close .back { transform: scaleX(-1); }
   .fapp[data-view="file"].commenting { grid-template-rows: minmax(0, 1fr) auto; }
@@ -284,6 +285,8 @@ li.mg-del { animation-name: mg-del-block; }
 /* a right-to-left page (Arabic) mirrors through the logical properties; file contents, code and paths stay left to right */
 [dir="rtl"] :is(pre, code, kbd, #view[data-mode="edit"] textarea) { direction: ltr; unicode-bidi: isolate; }
 [dir="rtl"] pre { text-align: left; }
+[dir="rtl"] :is(.finfo p:first-child, .lost .path) { unicode-bidi: plaintext; }
+@media (max-width: 760px) { [dir="rtl"] .crumbs .here { unicode-bidi: plaintext; } }   /* a long name is cut at its end */
 /* the hub page draws the window header (embed=1&chrome=hub, md-panel): here the file only, flat, without a window inside the
    panel window; the comment hint is one line; "Save" and "Cancel" under the field */
 .fapp[data-chrome] { padding: 0; column-gap: 0; }

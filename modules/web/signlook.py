@@ -15,6 +15,8 @@ COLORS = {
     ("classic", "dark"): ("#1c1c20", "#e6e6ea", "#a0a0ab", "#323239", "#43434c", "#8ea0ff", "#101018", "#ff7a7a"),
 }
 
+BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M 13 5.9296875 L 6.9296875 12 L 13 18.070312 L 14.5 16.570312 L 9.9296875 12 L 14.5 7.4296875 L 13 5.9296875 z"/></svg>'   # "back" of files/static/icons.svg
+
 
 def _colors(selector, look, mode):
     pairs = ";".join(f"--{k}:{v}" for k, v in zip(KEYS, COLORS[look, mode], strict=True))
@@ -22,7 +24,7 @@ def _colors(selector, look, mode):
 
 
 STYLE = (
-    ".top a{color:inherit}"   # a tablet's app: the way to the hubs is a plain link over the plain page
+    ".top a{color:inherit}.top svg{width:1em;height:1em;fill:currentColor}"   # a tablet's app: the way to the hubs is a plain link over the plain page
     "@media(max-width:760px){"
     + _colors(":root", "clean", "light") + _colors(":root.classic", "classic", "light")
     + "@media(prefers-color-scheme:dark){" + _colors(":root", "clean", "dark") + _colors(":root.classic", "classic", "dark") + "}"
@@ -33,10 +35,9 @@ STYLE = (
     "font-size:calc(16px*var(--s,1));-webkit-text-size-adjust:100%}"
     ".top{display:flex;align-items:center;gap:4px;min-height:52px;padding:0 16px;border-bottom:1px solid var(--border)}"
     "h1{flex:1;min-width:0;margin:0;font-size:1.125em;line-height:1.3;font-weight:600;overflow-wrap:anywhere}"
-    ".top a{display:flex;align-items:center;gap:6px;min-height:44px;margin-inline-start:-8px;padding-inline:8px 12px;"
+    ".top a{display:flex;align-items:center;gap:2px;min-height:44px;margin-inline-start:-10px;padding-inline:0 12px;"
     "color:var(--muted-foreground);text-decoration:none}"
-    ".top a::before{content:\"\";width:9px;height:9px;margin-inline:4px 2px;border:solid var(--foreground);border-width:0 0 2px 2px;transform:rotate(45deg)}"
-    ":lang(ar) .top a::before{border-width:0 2px 2px 0;transform:rotate(-45deg)}"
+    ".top a svg{width:24px;height:24px;fill:var(--foreground)}:lang(ar) .top a svg{transform:scaleX(-1)}"
     "body>p,form{margin:16px 16px 0}form{gap:8px}label{font-size:.875em;color:var(--muted-foreground)}"
     "input,button{box-sizing:border-box;width:100%;min-height:48px;padding:0 14px;border-radius:10px;-webkit-appearance:none;appearance:none}"
     "input{border:1px solid var(--input);background:var(--background);color:inherit}"
@@ -59,7 +60,7 @@ def head(title, agent, t):
     """The page's parts that follow the window: (classes of <html>, what the viewport adds, a meta for the app, the header)."""
     app, switch = APP.search(agent or ""), SWITCH.search(agent or "")
     classes = " ".join((["in-app"] if app else []) + (["app-switch"] if app and switch else []))
-    link = f'<a href="hub-app:hubs">{html.escape(t("web.sidebar.app_hubs"))}</a>' if app and switch else ""
+    link = f'<a href="hub-app:hubs">{BACK}{html.escape(t("web.sidebar.app_hubs"))}</a>' if app and switch else ""
     # the page has the way to the hubs itself (mobile/PAGE-CONTRACT.md): the app adds no strip of its own
     meta = '<meta name="hub-app-switcher" content="page">' if link else ""
     return classes, ",viewport-fit=cover" if app else "", meta, f'<header class="top">{link}<h1>{html.escape(title)}</h1></header>'

@@ -195,7 +195,7 @@ function actions() {
   else a.append(hub);
   if (f || S.missing) {  // close the file: go to its folder (and Esc)
     const x = el("a", "btn quiet icon-only close" + (f ? "" : " only-phone"));   // no file there: a wide window has the folder beside it
-    x.href = href(S.root, parentOf(S.path));
+    x.href = S.path ? href(S.root, parentOf(S.path)) : "#/";
     x.title = x.ariaLabel = t("files.close_file");
     const back = icon("back");
     back.classList.add("back");   // the phone app: "‹" first in the row, its sheet has a cross of its own right above, Android has an arrow there (files.css)
@@ -536,6 +536,7 @@ async function route() {
   if (!r.ok) {   // a phone shows the window with the reason and the way back, not the folder without a word
     S.missing = true;
     $("app").dataset.view = "file";
+    detach();   // the comments of the file before it
     $("view").replaceChildren(el("p", "hint", r.data.error || t("files.file_missing")));
     actions();
     return;

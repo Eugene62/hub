@@ -29,14 +29,13 @@ extension HubE2E {
         ["hold-stream", "hang-now", "try-again"].forEach { try? FileManager.default.removeItem(atPath: mark($0)) }
     }
 
-    /// A push's tap over the open app (the orchestrator sends it at the mark). Only the system is asked: the app answers no
-    /// question of a test while a page of it hangs.
-    private func pushTapped() throws {
-        try "".write(toFile: mark("push-now"), atomically: true, encoding: .utf8)
-        let banner = springboard.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "New in the hub")).firstMatch
-        XCTAssertTrue(banner.waitForExistence(timeout: 30), "the banner over the open app")
-        banner.tap()
+    /// A link to a chat, as a push's tap gives it: the orchestrator opens it through the system at the mark (a test's own
+    /// `open` starts the app anew). Only the system is asked: the app answers no question of a test while a page of it hangs.
+    private func chatAsked() throws {
+        try "".write(toFile: mark("open-now"), atomically: true, encoding: .utf8)
+        let yes = springboard.buttons["Open"]   // the system may ask whether to open the link in the app
+        if yes.waitForExistence(timeout: 10) { yes.tap() }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: mark("open-now")), "the link was opened")
     }
 
     /// The window says it stopped (where its "Try again" stands, LoadingView) by the state's 45 s; pressed, the hub opens at `place`.
@@ -44,7 +43,7 @@ extension HubE2E {
         let said = mark("try-again"), t0 = Date()
         while !FileManager.default.fileExists(atPath: said), Date().timeIntervalSince(t0) < 70 { Thread.sleep(forTimeInterval: 0.25) }
         XCTAssertTrue(FileManager.default.fileExists(atPath: said), "no state in 45 s: the window says so")
-        print("HUBE2E Try again \(Int(Date().timeIntervalSince(t0))) s after the push's tap")
+        print("HUBE2E Try again \(Int(Date().timeIntervalSince(t0))) s after the link")
         Thread.sleep(forTimeInterval: 1)
         let at = try String(contentsOfFile: said, encoding: .utf8).split(separator: " ").compactMap { Double($0) }
         try? FileManager.default.removeItem(atPath: mark("hold-stream"))
@@ -63,7 +62,7 @@ extension HubE2E {
         try reloaded(hangs: true)
         for _ in 0..<80 where FileManager.default.fileExists(atPath: mark("hang-now")) { Thread.sleep(forTimeInterval: 0.25) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: mark("hang-now")), "the page hangs")
-        try pushTapped()
+        try chatAsked()
         try tryAgain(opens: "#/s/maps/q31")
         app.terminate()
     }
@@ -74,7 +73,7 @@ extension HubE2E {
         try reloaded()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
         Thread.sleep(forTimeInterval: 6)
-        try pushTapped()
+        try chatAsked()
         try tryAgain(opens: "#/s/maps/q32")
         app.terminate()
     }

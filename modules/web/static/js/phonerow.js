@@ -20,7 +20,10 @@ export function pluginOpens(r, key, name, main, bar, lines) {
   const show = () => { r.toggleAttribute("data-open", opened.has(key)); b.setAttribute("aria-expanded", String(opened.has(key))); };
   const flip = () => { if (!opened.delete(key)) opened.add(key); show(); };
   b.addEventListener("click", flip);
-  r.addEventListener("click", (e) => { if (phone.matches && !e.target.closest(OWN)) flip(); });
+  r.addEventListener("click", (e) => {
+    const own = e.target.closest(OWN);   // the row itself may stand in the fold of the rest: that <details> is not a control of the row
+    if (phone.matches && !(own && r.contains(own))) flip();
+  });
   main.append(more);
   bar.append(b);
   show();

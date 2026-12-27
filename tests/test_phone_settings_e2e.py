@@ -23,8 +23,9 @@ FAKE = """{ const parse = JSON.parse, more = parse(%s); JSON.parse = (...a) => {
   return o; };
   const f = window.fetch, say = (x) => Promise.resolve(new Response(JSON.stringify(x)));
   window.fetch = (u, ...a) => String(u).includes('/api/session/kit') ? say(more.kit) : String(u).endsWith('/api/modules') ? say(more.modules) : f(u, ...a); }""" % json.dumps(json.dumps({
-    "plugins": [PLUGIN], "browsers": [BROWSER], "changes": [{"date": "2026-01-02", "items": [LINE]}], "kit": KIT,
-    "modules": {"modules": [{"id": "browsers", "title": "Browsers", "gives": LONG, "state": "on", "section": "browsers"}], "installed": []}}))
+    "plugins": [{**PLUGIN, "name": f"tiles-{i}"} for i in range(12)], "browsers": [BROWSER], "changes": [{"date": "2026-01-02", "items": [LINE]}], "kit": KIT,
+    "modules": {"modules": [{"id": "browsers", "title": "Browsers", "gives": LONG, "state": "on", "section": "browsers"},
+                            {"id": "log", "title": "Log", "gives": LONG, "state": "on"}], "installed": []}}))
 OPEN = {"eval": "(() => { document.querySelectorAll('.set-page details').forEach((d) => { d.open = true; }); return 1; })()"}
 WIDER = ("[document.querySelector('.feed').scrollWidth - document.querySelector('.feed').clientWidth,"
          " [...document.querySelectorAll('main .feed *')].filter((n) => n.getClientRects().length && n.getBoundingClientRect().right > innerWidth + 0.5).length]")
@@ -62,6 +63,21 @@ class PhoneSettings(P.PhoneExits):
                 self.assertEqual((opened["whole"], opened["said"], opened["on"]), (True, "true", True), got)
                 self.assertEqual(again, shut, got)
 
+    def test_a_plugin_in_the_fold_of_the_rest_opens_too(self):
+        got = self.look("#/settings/plugins", "core:clean", 390, {"until": "!!document.querySelector('.plugin-rest')", "ms": 9000},
+                        {"eval": "(() => { document.querySelector('.plugin-rest').open = true; const r = [...document.querySelectorAll('.plugin-rest .plugin-row')].at(-1);"
+                                 " r.id = 'last'; r.scrollIntoView({ block: 'center' }); return 1; })()"}, SETTLE,
+                        {"tap": "#last .plugin-what"}, SETTLE, {"eval": "document.querySelector('#last').hasAttribute('data-open')"})
+        self.assertTrue(got[-1], got)
+
+    def test_a_module_with_no_setup_has_one_chevron_and_one_line(self):
+        for look, width in MODES:
+            with self.subTest(look=look, width=width):
+                got = self.look("#/settings/modules", look, width, {"until": "!!document.querySelector('.mod-quiet')", "ms": 9000},
+                                {"eval": "(() => { document.querySelector('.mod-quiet').open = true; const s = document.querySelector('.mod-quiet .mod-item > summary');"
+                                         " return [getComputedStyle(s, '::after').content, getComputedStyle(s).borderTopWidth]; })()"})
+                self.assertEqual(got[-1], ["none", "0px"], got)
+
     def test_a_browser_counts_its_sessions_and_the_setup_is_a_row(self):
         for look, width in MODES:
             with self.subTest(look=look, width=width):
@@ -70,7 +86,7 @@ class PhoneSettings(P.PhoneExits):
                                 {"eval": "document.querySelectorAll('.mod-item, .mod-item .mod-body > details').forEach((d) => { d.open = true; }), 1"},
                                 {"until": "!!document.querySelector('.brow')?.getClientRects().length", "ms": 3000},
                                 {"eval": "[document.querySelector('.brow-users > summary')?.textContent, !!document.querySelector('.brow a[href]')?.checkVisibility(),"
-                                         " ...[...document.querySelectorAll('.mod-body > details > summary, .brow-users > summary')].map((n) => n.getBoundingClientRect())"
+                                         " ...[...document.querySelectorAll('.mod-body > details:not(.sp-fold) > summary, .brow-users > summary')].map((n) => n.getBoundingClientRect())"
                                          ".flatMap((r) => [r.height >= 44, r.width >= document.querySelector('.mod-body').clientWidth - 1])]"}, {"eval": WIDER})
                 self.assertEqual(got[0], "2", got)
                 self.assertEqual(got[-2], ["Connected: 17 sessions", False, True, True, True, True], got)
@@ -78,12 +94,12 @@ class PhoneSettings(P.PhoneExits):
 
     def test_the_stopped_clock_is_one_line_a_press_shows_whole(self):
         self.ev("schedule.added", "tiles", id="tiles", session="maps", prompt="Check the tiles", at=time.time() + 3600, **self.OWNER)
-        pill = "(() => { const p = document.querySelector('main > .head > .pill'), h = p.parentElement; return [p.scrollWidth > p.clientWidth, h.clientHeight < 80]; })()"
+        pill = "(() => { const p = document.querySelector('main > .head > .pill'), h = p.parentElement; return [p.scrollWidth > p.clientWidth, h.clientHeight < 80, getComputedStyle(p).display]; })()"
         for look, width in MODES:
             with self.subTest(look=look, width=width):
                 got = self.look("#/schedule", look, width, {"until": "!!document.querySelector('main > .head > .pill')", "ms": 9000},
                                 {"eval": pill}, {"tap": "main > .head > .pill"}, SETTLE, {"eval": pill})
-                self.assertEqual((got[0], got[-1][0]), ([True, True], False), got)
+                self.assertEqual((got[0], got[-1][0]), ([True, True, "block"], False), got)
 
     def test_the_calls_of_a_skill_are_named(self):
         for look, width in MODES:

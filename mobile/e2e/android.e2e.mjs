@@ -688,26 +688,27 @@ test("a slow first state: no screen over the page's skeleton until the list is d
     const first = screen();
     assert.match(first, /content-desc="Stand hub, Loading the hub…"/, "one label the whole wait");
     assert.match(first, /hub-skeleton/, "the words over the skeleton, not an empty window");
+    // ten seconds of a wait bring the screen back with "Try again" (asked.mjs): the hand-over to the page in a new wait
+    await fresh();
+    await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+    await until("the new wait's loading screen", loadingUp);
     fs.rmSync(path.join(tmp, "hold-page"), { force: true });
-    const port = await until("the window", async () => {
-      const t = await (await fetch(`http://127.0.0.1:${devtools}/json`)).json();
-      return t.map((x) => x.url).find((u) => u.startsWith("http://127.0.0.1:"))?.split(":")[2].replace(/\D.*$/, "");
-    });
-    // the window's loading screen goes once the page has drawn its own skeleton, while the stand still holds the state
-    // (hold-stream): its words, if the wait was long enough for them, go with it
-    const gone = await until("the window's loading screen gone", () => { const x = screen(); return !/content-desc="Stand hub, Loading the hub…"/.test(x) && x; }, 60000);
-    assert.ok(!/text="Try again"/.test(gone), "gone to the page, not stopped");
+    // it goes once the page has drawn its own skeleton, while the stand still holds the state (hold-stream)
+    await until("the window's loading screen gone", () => !loadingUp(), 60000);
+    const port = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""));
     const waiting = await cdp(`127.0.0.1:${port}`, "({ sheets: document.styleSheets.length, s: document.querySelector('#conn .dot')?.dataset.s })");
     assert.ok(waiting?.sheets > 5 && waiting.s === "wait", `the page's skeleton shown before its state: ${JSON.stringify(waiting)}`);
+    fs.rmSync(path.join(tmp, "hold-stream"), { force: true });
+    await until("the state came", async () => ["ok", "warn"].includes(await cdp(`127.0.0.1:${port}`, "document.querySelector('#conn .dot')?.dataset.s")), 30000);
+    await sleep(500);
     // gone from the window, not left over the page unseen: its view is off the window, and a tap reaches the page (the
     // loading screen takes every tap while it is on it)
     assert.equal(loadingUp(), false, "the loading screen's view left the window");
+    assert.ok(!/text="Try again"/.test(screen()), "gone to the page, not stopped");
     await cdp(`127.0.0.1:${port}`, "(window.__taps = 0, addEventListener('pointerdown', () => window.__taps++, true), true)");
     const f = capture();
     adb("shell", "input", "tap", String(f.w >> 1), String(f.h >> 1));
     await until("the tap on the page", async () => await cdp(`127.0.0.1:${port}`, "window.__taps") > 0, 10000);
-    fs.rmSync(path.join(tmp, "hold-stream"), { force: true });
-    await until("the state came", async () => ["ok", "warn"].includes(await cdp(`127.0.0.1:${port}`, "document.querySelector('#conn .dot')?.dataset.s")), 30000);
   }); } finally {
     fs.rmSync(path.join(tmp, "hold-page"), { force: true });
     fs.rmSync(path.join(tmp, "hold-stream"), { force: true });
@@ -935,7 +936,7 @@ const loadingUp = () => views.shown(execFileSync(path.join(ANDROID, "platform-to
   ["-s", SERIAL, "shell", "dumpsys", "activity", "top"], { encoding: "utf8", maxBuffer: 64 << 20 }), PKG, `${PKG}.hubview.LoadingView`);
 
 const tapText = (xml, text) => adb("shell", "input", "tap", ...views.middleOf(xml, text));
-askedTests({ skip, nothingKept, cdp, until, windowPage, loadingUp, screen, tapText, adb, sh, route: ROUTE,
+askedTests({ skip, nothingKept, cdp, until, windowPage, loadingUp, screen, shot: (n) => shot(n), tapText, adb, sh, route: ROUTE,
   stand: () => ({ tmp, devtools, web }) });
 
 // the hub out of reach: the window opens at once with the hub's name and says why, with "Try again" — no trip back to

@@ -4854,6 +4854,7 @@
  "mobile.native.loading_back": "ハブ一覧に戻る",
  "mobile.native.loading_connecting": "接続中…",
  "mobile.native.loading_err_channel": "ハブとの接続が切れました。ハブとセッションは動作を続けています",
+ "mobile.native.loading_err_hung": "ハブのページが応答しなくなりました。ハブとセッションは引き続き動作しています",
  "mobile.native.loading_err_offline": "この電話はネットワークに接続されていません。Wi-Fi かモバイルデータに接続して、もう一度お試しください",
  "mobile.native.loading_err_state": "45秒以内にハブのセッションを取得できませんでした。ハブとセッションは動作を続けています",
  "mobile.native.loading_err_unreachable": "ハブが応答しません。ハブのコンピューターの電源が入っていて、オンラインか確認してください",

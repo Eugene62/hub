@@ -4900,6 +4900,7 @@
  "mobile.native.loading_back": "हब सूची पर वापस",
  "mobile.native.loading_connecting": "कनेक्ट हो रहा है…",
  "mobile.native.loading_err_channel": "हब से कनेक्शन टूट गया। हब और उसके सत्र काम करते रहेंगे",
+ "mobile.native.loading_err_hung": "हब का पेज जवाब नहीं दे रहा है। हब और उसके सत्र काम करते रहेंगे",
  "mobile.native.loading_err_offline": "इस फ़ोन पर नेटवर्क नहीं है। Wi-Fi या मोबाइल डेटा से जुड़ें और फिर कोशिश करें",
  "mobile.native.loading_err_state": "हब के सत्र 45 सेकंड में नहीं आए। हब और उसके सत्र काम करते रहेंगे",
  "mobile.native.loading_err_unreachable": "हब जवाब नहीं दे रहा। जाँचें कि उसका कंप्यूटर चालू और ऑनलाइन है",

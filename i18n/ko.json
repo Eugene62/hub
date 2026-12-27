@@ -4854,6 +4854,7 @@
  "mobile.native.loading_back": "허브 목록으로",
  "mobile.native.loading_connecting": "연결 중…",
  "mobile.native.loading_err_channel": "허브와의 연결이 끊겼습니다. 허브와 세션은 계속 작동합니다",
+ "mobile.native.loading_err_hung": "허브 페이지가 응답하지 않습니다. 허브와 세션은 계속 작동 중입니다",
  "mobile.native.loading_err_offline": "휴대폰이 네트워크에 연결되어 있지 않습니다. Wi-Fi나 모바일 데이터에 연결한 후 다시 시도하세요",
  "mobile.native.loading_err_state": "45초 안에 허브의 세션을 받지 못했습니다. 허브와 세션은 계속 작동합니다",
  "mobile.native.loading_err_unreachable": "허브가 응답하지 않습니다. 허브 컴퓨터가 켜져 있고 온라인인지 확인하세요",

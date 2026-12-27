@@ -99,6 +99,8 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     private var live: [String: Live] = [:]
     private var order: [String] = []
     private var shown: Live?
+    /// The hubs whose page hung and that went anew by themselves: the next hang is said, until a page came or the person left.
+    private var hungOnce = Set<String>()
 
     fileprivate func isLive(_ e: Live) -> Bool { live[e.id] === e }
 
@@ -463,7 +465,10 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     /// is old.
     private func hello(_ call: CAPPluginCall, _ e: Live, beside: Bool) {
         guard let client = e.client else { return }
-        e.retry = nil
+        e.retry = { [weak self] in   // a slow hello asked anew (its late answer is let go)
+            e.window.loading.connecting()
+            self?.hello(call, e, beside: false)
+        }
         e.limit = HelloLimit()
         if beside {   // the page from the phone at once; the open call is answered when the hello is in
             client.warm(files: false, count: 3)   // its first requests to the hub find connections ready, as after a hello
@@ -647,6 +652,8 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         w.onGone = { [weak self] id in self?.gone(id) }
         w.onMute = { [weak self] id in self?.live[id]?.proxy.map { self?.lost($0) } }
         w.onHung = { [weak self] id in if let self, let e = self.live[id] { self.anew(e) } }
+        w.mayGoAnew = { [weak self] id in self?.hungOnce.insert(id).inserted == true }
+        w.onThere = { [weak self] id in self?.hungOnce.remove(id) }
         w.onBringBack = { [weak self] id in self?.live[id]?.proxy?.answerFromPhone() }
         live[hub.id] = e
         bringUp(e, in: host, hubs: nil)
@@ -774,6 +781,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
             order.removeAll { $0 == e.id }
         }
         if shown === e { shown = nil }
+        if why != "lost" { hungOnce.remove(e.id) }
         e.retry = nil
         e.window.destroy()
         e.proxy?.stop()   // a new launch secret on the next open

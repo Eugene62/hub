@@ -823,27 +823,35 @@ class Run:
         self.ui("test4mSentWithNoHubGoesOnceTheHubAnswers")
 
     def hung_page(self):
-        """The reloaded page that gets no further (HungE2E.swift): the app's own count says so, "Try again" opens the chat
-        of the link opened meanwhile, at the test's mark; a slow hub is waited for."""
-        for test, place in (("test4sAReloadedPageThatHangsSaysSo", "s/maps/q31"),
-                            ("test4tTryAgainOpensTheChatAskedFor", "s/maps/q32"), ("test4uASlowStateIsWaitedFor", "")):
-            over = threading.Event()
+        """The reloaded page that gets no further (HungE2E.swift): one that hangs goes anew by itself, once; a slow hub is
+        waited for, "Try again" beside. At the tests' marks: a link opened through the system, the screen shot."""
+        def at_marks(over):
+            link, shoot = (os.path.join(self.tmp, n) for n in ("open-now", "shoot-now"))
+            while not over.wait(0.25):
+                if os.path.exists(link):
+                    place = open(link).read()
+                    os.remove(link)
+                    self.sh(["xcrun", "simctl", "openurl", self.udid, f"icons8-hub://open?hub={ROUTE}&to={place}"])
+                if os.path.exists(shoot):
+                    name = open(shoot).read()
+                    os.remove(shoot)
+                    self.sh(["xcrun", "simctl", "io", self.udid, "screenshot", os.path.join(self.out, f"shot-{name}.png")])
 
-            def link(place=place, over=over, mark=os.path.join(self.tmp, "open-now")):
-                while not over.wait(0.5):
-                    if os.path.exists(mark):
-                        os.remove(mark)
-                        self.sh(["xcrun", "simctl", "openurl", self.udid, f"icons8-hub://open?hub={ROUTE}&to={place}"])
-            th = threading.Thread(target=link, daemon=True)
+        for test in self.HUNG:
+            over = threading.Event()
+            th = threading.Thread(target=at_marks, args=(over,), daemon=True)
             th.start()
             try:
                 self.ui(test)
             finally:   # a test that failed half-way runs none of its own cleaning
                 over.set()
                 th.join(30)
-                for n in ("hold-stream", "hang-now", "try-again", "open-now"):
+                for n in ("hold-stream", "hang-now", "try-again", "open-now", "shoot-now"):
                     if os.path.exists(os.path.join(self.tmp, n)):
                         os.remove(os.path.join(self.tmp, n))
+
+    HUNG = ("test4sAReloadedPageThatHangsGoesAnew", "test4xHungTwiceSaysSo", "test4tTryAgainBesideTheLoading",
+            "test4uASlowStateIsWaitedFor")
 
     def close(self):
         for n in list(self.procs):

@@ -5084,6 +5084,7 @@
  "mobile.native.loading_back": "إلى قائمة المراكز",
  "mobile.native.loading_connecting": "جارٍ الاتصال…",
  "mobile.native.loading_err_channel": "انقطع الاتصال بالمركز. المركز وجلساته مستمرة في العمل",
+ "mobile.native.loading_err_hung": "توقفت صفحة المركز عن الاستجابة. المركز وجلساته لا تزال تعمل",
  "mobile.native.loading_err_offline": "لا توجد شبكة على هذا الهاتف. اتصل بشبكة Wi-Fi أو بيانات الجوال وحاول مرة أخرى",
  "mobile.native.loading_err_state": "لم تصل جلسات المركز خلال 45 ثانية. المركز وجلساته مستمرة في العمل",
  "mobile.native.loading_err_unreachable": "المركز لا يستجيب. تحقّق من أن حاسوبه يعمل ومتصل بالإنترنت",

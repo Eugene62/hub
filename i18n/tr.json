@@ -4900,6 +4900,7 @@
  "mobile.native.loading_back": "Hub listesine dön",
  "mobile.native.loading_connecting": "Bağlanıyor…",
  "mobile.native.loading_err_channel": "Hub ile bağlantı koptu. Hub ve oturumları çalışmaya devam ediyor",
+ "mobile.native.loading_err_hung": "Hub sayfası yanıt vermiyor. Hub ve oturumları çalışmaya devam ediyor",
  "mobile.native.loading_err_offline": "Bu telefonda ağ bağlantısı yok. Wi-Fi'ye ya da mobil veriye bağlanıp tekrar deneyin",
  "mobile.native.loading_err_state": "Hub'ın oturumları 45 saniye içinde gelmedi. Hub ve oturumları çalışmaya devam ediyor",
  "mobile.native.loading_err_unreachable": "Hub yanıt vermiyor. Bilgisayarının açık ve çevrimiçi olduğunu kontrol edin",

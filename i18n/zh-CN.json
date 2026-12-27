@@ -4854,6 +4854,7 @@
  "mobile.native.loading_back": "返回 Hub 列表",
  "mobile.native.loading_connecting": "正在连接…",
  "mobile.native.loading_err_channel": "与 Hub 的连接已中断。Hub 及其会话仍在运行",
+ "mobile.native.loading_err_hung": "Hub 页面已无响应。Hub 及其会话仍在继续运行",
  "mobile.native.loading_err_offline": "手机无网络。请连接 Wi-Fi 或移动数据后重试",
  "mobile.native.loading_err_state": "45 秒内未收到 Hub 的会话。Hub 及其会话仍在运行",
  "mobile.native.loading_err_unreachable": "Hub 无响应。请检查其所在电脑是否开机并联网",

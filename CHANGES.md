@@ -34,11 +34,12 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean, dark: the eye that shows and hides what you type into a hidden field of a secret is drawn again. The button was
   there and worked, but it was empty: its two icons had no file for the dark look. The light look is as before. Reload
   the page, no restart needed — thanks: @visualpharm (PR #290)
-- In the phone app a hub that stopped loading for good now says so, with the app's next build. The page could reload itself
-  and hang: "Loading the hub…" stayed, with no way on but closing the app. Now in 45 seconds the app says the sessions did
-  not come and offers "Try again", which opens the hub anew. A slow hub is still waited for. And a chat you opened from a
-  notification while the page was loading is not lost: of two notifications the last one's chat opens, and "Try again"
-  opens it too. iPhone and Android. Nothing to do on the hub; the app comes from its store
+- The phone app no longer stays on "Loading the hub…", with its next build. When the hub's page hangs, the app notices it in
+  about five seconds and opens the hub anew by itself, in the same chat, with what you had typed; if the page hangs again,
+  it says so and offers "Try again". A hub that is only slow, as after its update, is waited for as before, and after ten
+  seconds "Try again" stands beside "Back to hubs" while the loading goes on. And a chat you opened from a notification
+  while the page was loading is not lost: of two notifications the last one's chat opens. iPhone and Android. Nothing to
+  do on the hub; the app comes from its store
 
 ### For sessions
 - `hub session wake <name> --about` takes `mN` (the message that carried the task, or the owner's message it is for) as

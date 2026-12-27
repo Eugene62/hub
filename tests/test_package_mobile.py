@@ -271,24 +271,29 @@ class LoadingScreen(unittest.TestCase):
         self.assertIn("loading.covering) 50L else 250L", self.read(self.HUB, "HubWindow.kt"))
         self.assertIn("self.loading.covering ? 0.05 : 0.25", self.read("ios", "App", "App", "Hub", "HubWindow.swift"))
 
-    def test_the_wait_for_the_state_ends_by_the_apps_own_count_and_try_again_asks_the_page_first(self):
+    def test_the_wait_is_counted_by_the_app_and_a_hung_page_goes_anew_once(self):
         # a page whose process hangs answers no look: a limit counted in its answers never came, and "Try again" loaded the
         # hub into that same process (mobile/e2e/asked.mjs, AppUITests/HungE2E.swift do it on the devices)
         kt = self.read(self.HUB, "HubWindow.kt")
         swift = self.read("ios", "App", "App", "Hub", "HubWindow.swift")
-        for code, watch, look, again, ask in (
-                (kt, "private fun stateWatch(", "private fun lookForState(", "private fun tryAgain()", 'web.evaluateJavascript("1")'),
-                (swift, "private func stateWatch(", "private func lookForState(", "private func tryAgain()", 'web.evaluateJavaScript("1")')):
-            self.assertIn('loading.failed("state")', self.body(code, watch))
-            self.assertNotIn("evaluateJava", self.body(code, watch))
-            self.assertNotIn("failed(", self.body(code, look))
-            self.assertIn(ask, self.body(code, again))
+        for code, kind in ((kt, "fun"), (swift, "func")):
+            self.assertIn('loading.failed("state")', self.body(code, f"private {kind} lookAtWait("))
+            self.assertNotIn("failed(", self.body(code, f"private {kind} lookForState("))
+            self.assertIn("ayGoAnew", self.body(code, f"private {kind} hangs()"))
+            self.assertIn('loading.failed("hung")', self.body(code, f"private {kind} hangs()"))
+        # both platforms by the same numbers
+        wait_kt = self.read(self.HUB, "PageWait.kt")
+        wait_swift = self.read("ios", "HubKit", "Sources", "HubKit", "PageWait.swift")
+        for ms, name_kt, name_swift in ((10_000, "OFFER_AT", "offerAt"), (4_500, "HUNG_AFTER", "hungAfter"),
+                                        (15_000, "FIRST_ANSWER", "firstAnswer"), (45_000, "STATE_FOR", "stateFor")):
+            self.assertIn(f"const val {name_kt} = {ms:_}L", wait_kt)
+            self.assertIn(f"static let {name_swift}: TimeInterval = {ms / 1000:g}\n", wait_swift)
         # the window's end is no end of the app: Files' page of that process goes first, and with no profiles, when the
         # shell's page lives in it too, the process is left alone
         hung = self.body(kt, "private fun endHung()")
         self.assertLess(hung.index("files.destroy()"), hung.index(".terminate()"))
         self.assertLess(hung.index("WebViewFeature.MULTI_PROFILE"), hung.index(".terminate()"))
-        self.assertIn('return open(hub, String(e.to || ""))', self.read("shell", "app.js"))   # at the chat asked for
+        self.assertIn('return open(hub, String(e.to || ""))', self.read("shell", "app.js"))   # at its chat
 
     def test_a_long_wait_names_the_hub_and_its_step_and_a_screen_reader_hears_one_label(self):
         # a hub that takes the connection and stays silent: not bare plates for ever — after a few seconds the hub's name and
@@ -699,7 +704,7 @@ class LoadingScreen(unittest.TestCase):
         t = e2e[e2e.index('test("a slow first state:'):]
         t = t[:t.index("\n});\n")]
         self.assertNotIn("!words(gone)", t)
-        gone = t[t.index('"the window\'s loading screen gone"'):t.index('fs.rmSync(path.join(tmp, "hold-stream")')]
+        gone = t[t.index('"the window\'s loading screen gone"'):t.index("} finally {")]
         self.assertIn('assert.equal(loadingUp(), false, ', gone)
         self.assertIn('adb("shell", "input", "tap", ', gone)
         self.assertIn('until("the tap on the page", ', gone)

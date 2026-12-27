@@ -4994,6 +4994,7 @@
  "mobile.native.loading_err_channel": "Зв’язок із хабом обірвався. Хаб і його сесії працюють далі",
  "mobile.native.loading_err_offline": "На телефоні немає мережі. Підключіться до Wi-Fi або мобільного інтернету й повторіть",
  "mobile.native.loading_err_state": "Сесії хаба не надійшли за 45 секунд. Хаб і його сесії працюють далі",
+ "mobile.native.loading_err_hung": "Сторінка хаба перестала відповідати. Хаб і його сесії працюють далі",
  "mobile.native.loading_err_unreachable": "Хаб не відповідає. Перевірте, що його комп’ютер увімкнений і в мережі",
  "mobile.native.loading_page": "Завантажуємо хаб…",
  "mobile.native.loading_retry": "Повторити",

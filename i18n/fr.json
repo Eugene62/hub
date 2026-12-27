@@ -4917,6 +4917,7 @@
  "mobile.native.loading_back": "Retour aux hubs",
  "mobile.native.loading_connecting": "Connexion…",
  "mobile.native.loading_err_channel": "La connexion au hub a été interrompue. Le hub et ses sessions continuent de fonctionner",
+ "mobile.native.loading_err_hung": "La page du hub ne répond plus. Le hub et ses sessions continuent de fonctionner",
  "mobile.native.loading_err_offline": "Pas de réseau sur ce téléphone. Connectez-vous au Wi-Fi ou aux données mobiles et réessayez",
  "mobile.native.loading_err_state": "Les sessions du hub ne sont pas arrivées en 45 secondes. Le hub et ses sessions continuent de fonctionner",
  "mobile.native.loading_err_unreachable": "Le hub ne répond pas. Vérifiez que son ordinateur est allumé et en ligne",

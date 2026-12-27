@@ -9322,6 +9322,7 @@
  "mobile.native.files_title": "Файлы",
  "mobile.native.files_back": "Назад к хабу",
  "mobile.native.loading_err_state": "Сессии хаба не пришли за 45 секунд. Хаб и его сессии работают дальше",
+ "mobile.native.loading_err_hung": "Страница хаба перестала отвечать. Хаб и его сессии работают дальше",
  "mobile.native.loading_retry": "Повторить",
  "mobile.native.loading_back": "К списку хабов",
  "mobile.native.switch_hubs": "Сменить хаб",

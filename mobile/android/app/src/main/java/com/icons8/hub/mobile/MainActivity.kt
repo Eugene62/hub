@@ -169,11 +169,16 @@ class MainActivity : BridgeActivity() {
         }
     }
 
-    fun windowHost(closed: (String, String) -> Unit, retry: (String) -> Unit = {}, gone: (String) -> Unit = {}) =
+    fun windowHost(closed: (String, String) -> Unit, retry: (String) -> Unit = {}, gone: (String) -> Unit = {},
+                   mayGoAnew: (String) -> Boolean = { false }, there: (String) -> Unit = {}) =
         object : HubWindow.Host {
         override fun retry(id: String) = retry(id)
 
         override fun gone(id: String) = gone(id)
+
+        override fun mayGoAnew(id: String) = mayGoAnew(id)
+
+        override fun there(id: String) = there(id)
 
         override fun onScreen() = uncover(false)
 

@@ -1,93 +1,145 @@
 import XCTest
 
-/// A page that reloaded itself and does not get as far as its state: its process hangs, or the hub holds the state.
+/// A page that reloaded itself and does not get as far as its state: its process hangs, or the hub is slow.
 extension HubE2E {
     private var springboard: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.springboard") }
     private func mark(_ name: String) -> String { "\(env["HUB_E2E_DIR"] ?? "/nowhere")/\(name)" }
+    private func set(_ name: String, _ text: String = "") throws { try text.write(toFile: mark(name), atomically: true, encoding: .utf8) }
+    private func unset(_ name: String) { try? FileManager.default.removeItem(atPath: mark(name)) }
+    private func isSet(_ name: String) -> Bool { FileManager.default.fileExists(atPath: mark(name)) }
+    private var field: XCUIElement { app.textViews.firstMatch }
 
-    /// The page reloads itself as the person leaves (HUB_E2E_RELOAD_LEAVING) and comes again on the return, the hub's state
-    /// held (the stand's hold-stream). Nothing is kept: the hub as last seen would be a state of its own.
-    private func reloaded(hangs: Bool = false) throws {
+    /// The hub at a chat, a draft in its field if asked for; nothing is kept: the hub as last seen would be a state of its own.
+    private func atChat(_ place: String, draft: String? = nil) throws {
         app.launchEnvironment["HUB_E2E_RELOAD_LEAVING"] = "1"
         app.launchEnvironment["HUB_E2E_NOTHING_KEPT"] = "1"
         app.launchEnvironment["HUB_E2E_HANGS"] = env["HUB_E2E_DIR"] ?? ""
-        try? FileManager.default.removeItem(atPath: mark("try-again"))
         launch()
         openHub()
         XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 60), "the page drawn")
-        Thread.sleep(forTimeInterval: 3)
-        try "".write(toFile: mark("hold-stream"), atomically: true, encoding: .utf8)
+        Thread.sleep(forTimeInterval: 2)
+        try chatAsked(place)
+        XCTAssertTrue(waitAddress("#/" + place, 20), "at the chat: \(windowURL(2))")
+        if let draft {
+            XCTAssertTrue(field.waitForExistence(timeout: 20), "the chat's field")
+            field.tap()
+            field.typeText(draft)
+            Thread.sleep(forTimeInterval: 2)
+        }
+    }
+
+    /// The page reloads itself as the person leaves (HUB_E2E_RELOAD_LEAVING) and comes again on the return, the hub's state
+    /// held (the stand's hold-stream); `hang` — so many of its pages in a row hang then (HUB_E2E_HANGS).
+    private func reloaded(hang: Int = 0) throws {
+        try set("hold-stream")
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10), "the home screen")
         Thread.sleep(forTimeInterval: 4)
-        if hangs { try "".write(toFile: mark("hang-now"), atomically: true, encoding: .utf8) }
+        if hang > 0 { try set("hang-now", String(repeating: "x", count: hang)) }
         app.activate()
     }
 
     private func flows() {
         ["HUB_E2E_RELOAD_LEAVING", "HUB_E2E_NOTHING_KEPT", "HUB_E2E_HANGS"].forEach { app.launchEnvironment[$0] = nil }
-        ["hold-stream", "hang-now", "try-again"].forEach { try? FileManager.default.removeItem(atPath: mark($0)) }
+        ["hold-stream", "hang-now", "try-again"].forEach(unset)
     }
 
     /// A link to a chat, as a push's tap gives it: the orchestrator opens it through the system at the mark (a test's own
-    /// `open` starts the app anew). Only the system is asked: the app answers no question of a test while a page of it hangs.
-    private func chatAsked() throws {
-        try "".write(toFile: mark("open-now"), atomically: true, encoding: .utf8)
+    /// `open` starts the app anew).
+    private func chatAsked(_ place: String) throws {
+        try set("open-now", place)
         let yes = springboard.buttons["Open"]   // the system may ask whether to open the link in the app
-        if yes.waitForExistence(timeout: 10) { yes.tap() }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: mark("open-now")), "the link was opened")
+        if yes.waitForExistence(timeout: 6) { yes.tap() }
+        XCTAssertFalse(isSet("open-now"), "the link was opened")
     }
 
-    /// The window says it stopped (where its "Try again" stands, LoadingView) by the state's 45 s; pressed, the hub opens at `place`.
-    private func tryAgain(opens place: String) throws {
-        let said = mark("try-again"), t0 = Date()
-        while !FileManager.default.fileExists(atPath: said), Date().timeIntervalSince(t0) < 70 { Thread.sleep(forTimeInterval: 0.25) }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: said), "no state in 45 s: the window says so")
-        print("HUBE2E Try again \(Int(Date().timeIntervalSince(t0))) s after the link")
-        Thread.sleep(forTimeInterval: 1)
-        let at = try String(contentsOfFile: said, encoding: .utf8).split(separator: " ").compactMap { Double($0) }
-        try? FileManager.default.removeItem(atPath: mark("hold-stream"))
-        springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: at[0], dy: at[1])).tap()
-        Thread.sleep(forTimeInterval: 6)   // a page that hangs is given up in 3 s: the app can be asked again
-        XCTAssertTrue(waitAddress(place, 60), "Try again opened the hub at the chat asked for: \(windowURL(2))")
-        Thread.sleep(forTimeInterval: 3)
-        XCTAssertTrue(windowURL(5).hasSuffix(place), "and it stays there")
-        XCTAssertFalse(app.buttons["Try again"].exists, "the page is there")
+    /// The mark's signs are all taken: so many pages hang. The app answers no question of a test while a page of it hangs.
+    private func allHang() {
+        for _ in 0..<120 where (try? String(contentsOfFile: mark("hang-now"), encoding: .utf8)) != "" { Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertEqual(try? String(contentsOfFile: mark("hang-now"), encoding: .utf8), "", "the page hangs")
     }
 
-    /// The page's process hangs for good after its files came (HUB_E2E_HANGS): the app's own count ends the wait, and "Try
-    /// again" opens the hub anew — no load gets into that process — at the chat asked for meanwhile.
-    func test4sAReloadedPageThatHangsSaysSo() throws {
+    /// The page's process hangs for good after its files came: the hub opens anew by itself in seconds, at the chat it was at,
+    /// what was typed there kept.
+    func test4sAReloadedPageThatHangsGoesAnew() throws {
         defer { flows() }
-        try reloaded(hangs: true)
-        for _ in 0..<80 where FileManager.default.fileExists(atPath: mark("hang-now")) { Thread.sleep(forTimeInterval: 0.25) }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: mark("hang-now")), "the page hangs")
-        try chatAsked()
-        try tryAgain(opens: "#/s/maps/q31")
+        try atChat("s/maps-01", draft: "half a phrase")
+        try reloaded(hang: 1)
+        allHang()
+        unset("hold-stream")
+        Thread.sleep(forTimeInterval: 9)   // nobody pressed anything
+        XCTAssertFalse(isSet("try-again"), "nothing was said")
+        XCTAssertTrue(waitAddress("#/s/maps-01", 5), "at the chat it was at: \(windowURL(2))")
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the chat's field")
+        XCTAssertEqual(field.value as? String, "half a phrase", "the draft")
+        XCTAssertFalse(app.buttons["Try again"].exists)
+        shot("hung-anew")
         app.terminate()
     }
 
-    /// A chat asked for over the page's skeleton, the state never in: "Try again" opens that chat, not the hub's start.
-    func test4tTryAgainOpensTheChatAskedFor() throws {
+    /// The page opened anew hangs too: not a third try by itself — the window says so, and "Try again" opens the hub.
+    func test4xHungTwiceSaysSo() throws {
         defer { flows() }
+        unset("try-again")
+        try atChat("s/maps-02")
+        try reloaded(hang: 2)
+        allHang()
+        let t0 = Date()
+        while !isSet("try-again"), Date().timeIntervalSince(t0) < 20 { Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertTrue(isSet("try-again"), "the window says so")
+        print("HUBE2E said \(Int(Date().timeIntervalSince(t0))) s after the second page hung")
+        let at = try String(contentsOfFile: mark("try-again"), encoding: .utf8).split(separator: " ").compactMap { Double($0) }
+        unset("hold-stream")
+        Thread.sleep(forTimeInterval: 6)   // no third try by itself
+        try set("shoot-now", "hung-twice")
+        Thread.sleep(forTimeInterval: 4)
+        springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: at[0], dy: at[1])).tap()
+        Thread.sleep(forTimeInterval: 6)
+        XCTAssertTrue(waitAddress("#/s/maps-02", 30), "Try again opened the hub at its chat: \(windowURL(2))")
+        XCTAssertFalse(app.buttons["Try again"].exists, "the page is there")
+        app.terminate()
+    }
+
+    /// The hub's state held: "Try again" stands on the loading screen in some 10 s, the loading goes on under it; pressed, it
+    /// opens the chat asked for meanwhile.
+    func test4tTryAgainBesideTheLoading() throws {
+        defer { flows() }
+        try atChat("s/maps-01")
+        try reloaded()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
+        let t0 = Date(), retry = app.buttons["Try again"]
+        try chatAsked("s/maps/q32")
+        XCTAssertTrue(retry.waitForExistence(timeout: 20), "a long wait: Try again beside it")
+        print("HUBE2E Try again beside the loading in \(Int(Date().timeIntervalSince(t0))) s")
+        XCTAssertTrue(text("Loading the hub", 1), "still loading, not failed")
+        XCTAssertTrue(app.buttons["Back to hubs"].exists)
+        XCTAssertFalse(isSet("try-again"), "not failed")
+        shot("slow-try-again")
+        unset("hold-stream")
+        retry.tap()
+        XCTAssertTrue(waitAddress("#/s/maps/q32", 60), "Try again opened the hub at the chat asked for: \(windowURL(2))")
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(windowURL(5).hasSuffix("#/s/maps/q32"), "and it stays there")
+        XCTAssertFalse(retry.exists, "the page is there")
+        app.terminate()
+    }
+
+    /// A slow hub is no failure: its state in 20 s, the page comes by itself, loaded once, and nothing was said on the way.
+    func test4uASlowStateIsWaitedFor() throws {
+        defer { flows() }
+        try atChat("s/maps-01")
         try reloaded()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
         Thread.sleep(forTimeInterval: 6)
-        try chatAsked()
-        try tryAgain(opens: "#/s/maps/q32")
-        app.terminate()
-    }
-
-    /// A slow hub is no failure: its state in 25 s, the page comes and nothing was said on the way.
-    func test4uASlowStateIsWaitedFor() throws {
-        defer { flows() }
-        try reloaded()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
-        Thread.sleep(forTimeInterval: 25)
-        try? FileManager.default.removeItem(atPath: mark("hold-stream"))
-        XCTAssertTrue(app.buttons["All sessions"].waitForExistence(timeout: 30), "the page came")
-        Thread.sleep(forTimeInterval: 28)   // past the 45 s: a wait that did not end would have said so
-        XCTAssertFalse(FileManager.default.fileExists(atPath: mark("try-again")), "nothing was said")
+        let loaded = documents()
+        Thread.sleep(forTimeInterval: 14)
+        XCTAssertTrue(app.buttons["Try again"].exists, "beside the loading")
+        unset("hold-stream")
+        for _ in 0..<60 where app.buttons["Try again"].exists { Thread.sleep(forTimeInterval: 0.5) }
+        XCTAssertFalse(app.buttons["Try again"].exists, "the screen went by itself")
+        XCTAssertTrue(waitAddress("#/s/maps-01", 5), "the chat it was at: \(windowURL(2))")
+        XCTAssertEqual(documents(), loaded, "not loaded again")
+        XCTAssertFalse(isSet("try-again"), "nothing was said")
         app.terminate()
     }
 }

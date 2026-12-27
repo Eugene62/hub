@@ -66,6 +66,8 @@ class HubViewPlugin : Plugin() {
     // by id, the order they were shown in (the last shown last)
     private val live = LinkedHashMap<String, Live>()
     private var shown: Live? = null
+    /** The hubs whose page hung and that went anew by themselves: the next hang is said, until a page came or the person left. */
+    private val hungOnce = HashSet<String>()
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun debuggable() = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -330,7 +332,7 @@ class HubViewPlugin : Plugin() {
      * started at once (the phone keeps its document) and the hello only says no, or that the app is old.
      */
     private fun hello(call: PluginCall, e: Live, hubPaths: HubPaths, webBase: String, beside: Boolean) {
-        e.retry = null
+        e.retry = { e.window.loading.connecting(); hello(call, e, hubPaths, webBase, false) }   // a slow hello asked anew (its late answer is let go)
         e.limit = HelloLimit()
         if (beside) {   // the page from the phone at once; the open call is answered when the hello is in
             startPage(e)
@@ -488,7 +490,8 @@ class HubViewPlugin : Plugin() {
         var made: Live? = null
         val build = {
             live[hub.id]?.let { end(it, "replaced") }
-            val w = HubWindow(activity, activity.windowHost(::closed, { id -> live[id]?.retry?.invoke() }, ::gone),
+            val w = HubWindow(activity, activity.windowHost(::closed, { id -> live[id]?.retry?.invoke() }, ::gone,
+                { id -> hungOnce.add(id) }, { id -> hungOnce.remove(id) }),
                 // the page keeps its first screen only in a store of the hub's own (a profile): a WebView without them
                 // shares one store, whose hub's storage could not be told apart and deleted alone
                 hub.copy(hubs = hubsOf(call)), keeps = !keepsNothing() && profilesIsolated())
@@ -621,6 +624,7 @@ class HubViewPlugin : Plugin() {
     private fun end(e: Live, why: String, notify: Boolean = false) {
         if (live[e.id] === e) live.remove(e.id)
         if (shown === e) shown = null
+        if (why != "gone") hungOnce.remove(e.id)
         e.retry = null
         e.window.destroy()
         e.proxy?.stop()   // a new launch secret on the next open

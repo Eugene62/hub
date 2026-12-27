@@ -4900,6 +4900,7 @@
  "mobile.native.loading_back": "Zurück zu den Hubs",
  "mobile.native.loading_connecting": "Verbinden…",
  "mobile.native.loading_err_channel": "Die Verbindung zum Hub ist abgebrochen. Der Hub und seine Sitzungen laufen weiter",
+ "mobile.native.loading_err_hung": "Die Seite des Hubs reagiert nicht mehr. Der Hub und seine Sitzungen laufen weiter",
  "mobile.native.loading_err_offline": "Kein Netz auf diesem Telefon. Verbinden Sie sich mit WLAN oder mobilen Daten und versuchen Sie es erneut",
  "mobile.native.loading_err_state": "Die Sitzungen des Hubs kamen nicht innerhalb von 45 Sekunden. Der Hub und seine Sitzungen laufen weiter",
  "mobile.native.loading_err_unreachable": "Der Hub antwortet nicht. Prüfen Sie, ob sein Computer an und online ist",

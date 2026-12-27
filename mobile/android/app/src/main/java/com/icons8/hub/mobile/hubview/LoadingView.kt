@@ -30,7 +30,13 @@ class LoadingView(context: Context, private val name: String, private val dark: 
     enum class Stage { CONNECTING, LOADING, STATE, FAILED, READY }
 
     var stage = Stage.CONNECTING
-        private set
+        private set(value) {
+            val was = field
+            field = value
+            onStage?.invoke(was)
+        }
+    /** The stage was set (the one before it): told before the screen changes. */
+    var onStage: ((Stage) -> Unit)? = null
     /** The plates; the window keeps their top as its page's (HubWindow.stripFor). */
     val skeleton = SkeletonView(context, dark)
     private val body = LinearLayout(context)
@@ -42,6 +48,8 @@ class LoadingView(context: Context, private val name: String, private val dark: 
     private var waiting = false
     /** The counted wait's words are there (its LATE passed). */
     private var said = false
+    /** ... and "Try again" with them (offer), until the wait ends. */
+    private var offered = false
     /** The count was set before the screen was on a window: its timer starts when it is attached (a view's run queue). */
     private var countOnAttach = false
     /** This screen in the system's log: its window's lines carry it, so the device test reads one window's lines, not
@@ -54,7 +62,7 @@ class LoadingView(context: Context, private val name: String, private val dark: 
     private val ink = if (dark) Color.rgb(0xEE, 0xEE, 0xF0) else Color.rgb(0x1C, 0x1C, 0x1E)
     private val muted = if (dark) Color.rgb(0xA0, 0xA0, 0xA8) else Color.rgb(0x6B, 0x6B, 0x73)
     private val accent = if (dark) Color.rgb(0x5E, 0x9B, 0xFF) else Color.rgb(0x1F, 0x6F, 0xEB)
-    /** "Try again": only once it stopped; "Back to hubs" is there with the long wait's words too. */
+    /** "Try again": once it stopped, and in a wait that is long (offer); "Back to hubs" is there with the long wait's words too. */
     private val again = button(R.string.loading_retry, primary = true) { retry() }
 
     /** Its ground: the skeleton's (shell/skeleton.json, the page's own). The window's system bars take it while it shows
@@ -65,8 +73,6 @@ class LoadingView(context: Context, private val name: String, private val dark: 
     val platesUp get() = visibility == View.VISIBLE && skeleton.visibility == View.VISIBLE
     /** It covers the window (true) or has gone (false). */
     var onCover: ((Boolean) -> Unit)? = null
-    /** The page is there. */
-    var onReady: (() -> Unit)? = null
 
     init {
         setBackgroundColor(ground)
@@ -144,6 +150,7 @@ class LoadingView(context: Context, private val name: String, private val dark: 
     private fun waited() {
         waiting = false
         said = false
+        offered = false
         countOnAttach = false
         removeCallbacks(late)
     }
@@ -155,7 +162,7 @@ class LoadingView(context: Context, private val name: String, private val dark: 
     private fun words() {
         if (!covering || stage == Stage.FAILED || stage == Stage.READY) return
         said = true
-        again.visibility = View.GONE
+        again.visibility = if (offered) View.VISIBLE else View.GONE
         // TalkBack says "Back to hubs" as it comes (a polite live region: after what it is reading)
         actions.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         actions.visibility = View.VISIBLE
@@ -164,6 +171,20 @@ class LoadingView(context: Context, private val name: String, private val dark: 
         body.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         if (body.alpha < 1f) body.animate().alpha(1f).setDuration(WORDS_FADE).setInterpolator(DecelerateInterpolator()).start()
     }
+
+    /** A long wait: "Try again" beside "Back to hubs", the loading goes on. Over the page too when the screen had gone to its
+     *  skeleton: the same plates, and a way out of them. */
+    fun offer() {
+        if (stage == Stage.FAILED || stage == Stage.READY) return
+        offered = true
+        said = true
+        waiting = true   // the wait is counted: its words are here
+        removeCallbacks(late)
+        if (covering) words() else ground()
+    }
+
+    /** "Try again" pressed: the next wait counts anew. */
+    fun retried() = waited()
 
     /** It is on the window and not on its way out: the window looks at the page often while it is (HubWindow.waitForState). */
     val covering get() = visibility == View.VISIBLE && !going
@@ -189,7 +210,7 @@ class LoadingView(context: Context, private val name: String, private val dark: 
 
     /** The page has drawn its first screen (its header and the skeleton of the list): the ground goes, the watch goes on. */
     fun drawn() {
-        if (stage == Stage.STATE) away()
+        if (stage == Stage.STATE && !offered) away()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -240,6 +261,7 @@ class LoadingView(context: Context, private val name: String, private val dark: 
             "offline" -> R.string.loading_err_offline
             "unreachable" -> R.string.loading_err_unreachable
             "state" -> R.string.loading_err_state
+            "hung" -> R.string.loading_err_hung
             else -> R.string.loading_err_channel
         })
         again.visibility = View.VISIBLE
@@ -264,7 +286,6 @@ class LoadingView(context: Context, private val name: String, private val dark: 
     fun ready() {
         stage = Stage.READY
         away()
-        onReady?.invoke()
     }
 
     companion object {

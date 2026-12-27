@@ -163,12 +163,12 @@ final class PageRestore {
     /// background is not the page's.
     private func documentWatch(gen: Int, looks: Int = 0) {
         guard gen == againGen, let window, window.loading.stage == .ready else { return }
-        if Double(looks) * 0.5 > HubWindow.stateFor {
-            NSLog("HubWindow document not in %d s in a window already shown", Int(HubWindow.stateFor))
+        if Double(looks) * 0.5 > PageWait.stateFor {
+            NSLog("HubWindow document not in %d s in a window already shown", Int(PageWait.stateFor))
             againGen += 1
             return window.loading.failed("state")
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.documentWatch(gen: gen, looks: looks + 1) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.documentWatch(gen: gen, looks: looks + (window.waitedFor ? 1 : 0)) }
     }
 
     // ---- a page that came without its scripts: they are modules and run only all together, so one file lost on the way
@@ -246,13 +246,13 @@ final class PageRestore {
     private func backWatch(gen: Int, looks: Int = 0) {
         guard gen == backGen, let window else { return }
         guard window.loading.stage == .loading else { backWatching = false; return }
-        if Double(looks) * 0.5 > HubWindow.stateFor {
-            NSLog("HubWindow page brought back not in %d s", Int(HubWindow.stateFor))
+        if Double(looks) * 0.5 > PageWait.stateFor {
+            NSLog("HubWindow page brought back not in %d s", Int(PageWait.stateFor))
             backGen += 1
             backWatching = false
             return window.loading.failed("state")
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.backWatch(gen: gen, looks: looks + 1) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.backWatch(gen: gen, looks: looks + (window.waitedFor ? 1 : 0)) }
     }
 
     private func bringBack(_ w: WKWebView) {

@@ -446,8 +446,8 @@ final class HubE2E: XCTestCase {
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
         let retry = app.buttons["Try again"]
-        XCTAssertTrue(retry.waitForExistence(timeout: 70), "no state in 45 s: the window says so")
-        XCTAssertTrue(text("did not come in 45 seconds", 2), "why: the sessions did not come")
+        XCTAssertTrue(retry.waitForExistence(timeout: 25), "a long wait: Try again beside it")
+        XCTAssertTrue(text("did not come in 45 seconds", 70), "no state in 45 s: the window says why")
         shot("reload-no-state")
         try? FileManager.default.removeItem(atPath: "\(dir)/slow-stream")
         retry.tap()
@@ -484,7 +484,8 @@ final class HubE2E: XCTestCase {
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
         let retry = app.buttons["Try again"]
-        XCTAssertTrue(retry.waitForExistence(timeout: 70), "no document in 45 s: the window says so")
+        XCTAssertTrue(retry.waitForExistence(timeout: 25), "a long wait: Try again beside it")
+        XCTAssertTrue(text("did not come in 45 seconds", 70), "no document in 45 s: the window says so")
         shot("back-no-document")
         try? FileManager.default.removeItem(atPath: "\(dir)/hold-page")
         retry.tap()
@@ -869,8 +870,8 @@ final class HubE2E: XCTestCase {
             shot("silent-\(kept ? "kept" : "new")-2-list")
             openHub()
             let retry = app.buttons["Try again"]
-            XCTAssertTrue(retry.waitForExistence(timeout: 40), "does not answer, by the hello's limit (kept: \(kept))")
-            XCTAssertTrue(text("does not answer", 1))
+            XCTAssertTrue(retry.waitForExistence(timeout: 20), "a long wait: Try again beside it (kept: \(kept))")
+            XCTAssertTrue(text("does not answer", 40), "does not answer, by the hello's limit (kept: \(kept))")
             shot("silent-\(kept ? "kept" : "new")-3-failed")
             app.buttons["Back to hubs"].tap()
             XCTAssertTrue(text("Hubs", 5), "the list again")

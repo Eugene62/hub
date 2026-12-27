@@ -23,7 +23,8 @@ FAKE = """{ const parse = JSON.parse, more = parse(%s); JSON.parse = (...a) => {
   return o; };
   const f = window.fetch, say = (x) => Promise.resolve(new Response(JSON.stringify(x)));
   window.fetch = (u, ...a) => String(u).includes('/api/session/kit') ? say(more.kit) : String(u).endsWith('/api/modules') ? say(more.modules) : f(u, ...a); }""" % json.dumps(json.dumps({
-    "plugins": [{**PLUGIN, "name": f"tiles-{i}"} for i in range(12)], "browsers": [BROWSER], "changes": [{"date": "2026-01-02", "items": [LINE]}], "kit": KIT,
+    "plugins": [{**PLUGIN, "name": f"tiles-{i}"} for i in range(11)]
+    + [{**PLUGIN, "name": "tiles-own", "bundled": False, "source": "maps/tiles"}], "browsers": [BROWSER], "changes": [{"date": "2026-01-02", "items": [LINE]}], "kit": KIT,
     "modules": {"modules": [{"id": "browsers", "title": "Browsers", "gives": LONG, "state": "on", "section": "browsers"},
                             {"id": "log", "title": "Log", "gives": LONG, "state": "on"}], "installed": []}}))
 OPEN = {"eval": "(() => { document.querySelectorAll('.set-page details').forEach((d) => { d.open = true; }); return 1; })()"}
@@ -65,10 +66,19 @@ class PhoneSettings(P.PhoneExits):
 
     def test_a_plugin_in_the_fold_of_the_rest_opens_too(self):
         got = self.look("#/settings/plugins", "core:clean", 390, {"until": "!!document.querySelector('.plugin-rest')", "ms": 9000},
-                        {"eval": "(() => { document.querySelector('.plugin-rest').open = true; const r = [...document.querySelectorAll('.plugin-rest .plugin-row')].at(-1);"
-                                 " r.id = 'last'; r.scrollIntoView({ block: 'center' }); return 1; })()"}, SETTLE,
-                        {"tap": "#last .plugin-what"}, SETTLE, {"eval": "document.querySelector('#last').hasAttribute('data-open')"})
+                        {"eval": "(() => { document.querySelector('.plugin-rest').open = true; const r = document.querySelector('.plugin-rest .plugin-row:last-child');"
+                                 " r.scrollIntoView({ block: 'center' }); return 1; })()"}, SETTLE,
+                        {"tap": ".plugin-rest .plugin-row:last-child .plugin-what"}, SETTLE, {"eval": "document.querySelector('.plugin-rest .plugin-row:last-child').hasAttribute('data-open')"})
         self.assertTrue(got[-1], got)
+
+    def test_a_press_that_closes_the_menu_of_a_row_does_not_open_the_row(self):
+        state = "(() => { const r = document.querySelector('.plugin-rest .plugin-row:last-child'); return [r.querySelector('.sp-menu').open, r.hasAttribute('data-open')]; })()"
+        got = self.look("#/settings/plugins", "core:clean", 390, {"until": "!!document.querySelector('.plugin-rest .sp-menu')", "ms": 9000},
+                        {"eval": "(() => { document.querySelector('.plugin-rest').open = true; const r = document.querySelector('.plugin-rest .plugin-row:last-child');"
+                                 " r.scrollIntoView({ block: 'center' }); return 1; })()"}, SETTLE,
+                        {"tap": ".plugin-rest .plugin-row:last-child .sp-menu > summary"}, SETTLE, {"eval": state}, {"tap": ".plugin-rest .plugin-row:last-child .plugin-title"}, SETTLE, {"eval": state},
+                        {"tap": ".plugin-rest .plugin-row:last-child .plugin-title"}, SETTLE, {"eval": state})
+        self.assertEqual(got[1:], [[True, False], [False, False], [False, True]], got)
 
     def test_a_module_with_no_setup_has_one_chevron_and_one_line(self):
         for look, width in MODES:

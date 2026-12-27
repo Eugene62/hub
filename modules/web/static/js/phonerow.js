@@ -9,6 +9,11 @@ export const phone = matchMedia("(max-width: 760px) and (pointer: coarse)");
 const opened = new Set();   // the rows opened now: the section is drawn anew with every snapshot
 const OWN = "button, a, input, select, label, summary, details, .plugin-review";   // a press on these is theirs, not the row's
 
+// a press that only closes an open "…" menu is not a press on the row under it. The menu closes on the same pointerdown
+// (setrows.js), from a listener of the window added later than this one
+let closing = false;
+addEventListener("pointerdown", () => { closing = phone.matches && !!document.querySelector(".plugins .sp-menu[open]"); }, true);
+
 // a plugin's row opens in place: its description whole, and `lines` under it; the chevron stands at the row's end
 export function pluginOpens(r, key, name, main, bar, lines) {
   const more = el("div", "plugin-whole");
@@ -22,7 +27,7 @@ export function pluginOpens(r, key, name, main, bar, lines) {
   b.addEventListener("click", flip);
   r.addEventListener("click", (e) => {
     const own = e.target.closest(OWN);   // the row itself may stand in the fold of the rest: that <details> is not a control of the row
-    if (phone.matches && !(own && r.contains(own))) flip();
+    if (phone.matches && !closing && !(own && r.contains(own))) flip();
   });
   main.append(more);
   bar.append(b);

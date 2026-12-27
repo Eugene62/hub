@@ -1,0 +1,37 @@
+// Rows of Settings on a phone (css/phone-settings.css). A phone has no tooltip: what a wide screen says in one, or cuts to a
+// line, opens under the row by a press on it. A wide screen and a mouse get none of it.
+import { el, icon } from "./dom.js";
+import { t } from "./i18n.js";
+import { keepOpen } from "./keepopen.js";
+
+export const phone = matchMedia("(max-width: 760px) and (pointer: coarse)");
+
+const opened = new Set();   // the rows opened now: the section is drawn anew with every snapshot
+const OWN = "button, a, input, select, label, summary, details, .plugin-review";   // a press on these is theirs, not the row's
+
+// a plugin's row opens in place: its description whole, and `lines` under it; the chevron stands at the row's end
+export function pluginOpens(r, key, name, main, bar, lines) {
+  const more = el("div", "plugin-whole");
+  more.append(...lines.filter(Boolean).map((x) => el("p", "plugin-meta", x)));
+  const b = el("button", "plugin-open");
+  b.type = "button";
+  b.setAttribute("aria-label", name);
+  b.append(icon("chevron"));
+  const show = () => { r.toggleAttribute("data-open", opened.has(key)); b.setAttribute("aria-expanded", String(opened.has(key))); };
+  const flip = () => { if (!opened.delete(key)) opened.add(key); show(); };
+  b.addEventListener("click", flip);
+  r.addEventListener("click", (e) => { if (phone.matches && !e.target.closest(OWN)) flip(); });
+  main.append(more);
+  bar.append(b);
+  show();
+}
+
+// the sessions a browser is given to: dozens of names filled the phone's screen, so there they are a number that opens
+export function usersFold(name, users, links) {
+  if (!phone.matches || users.length < 4) return null;
+  const d = el("details", "brow-users"), all = el("div", "meta");
+  d.append(el("summary", null, t("web.browsers.connected") + t("web.engines.sessions", { count: users.length })), all);
+  all.append(...links);
+  keepOpen(d, "browser:" + name);
+  return d;
+}

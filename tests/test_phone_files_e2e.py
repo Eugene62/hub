@@ -90,6 +90,14 @@ class FilesOnPhone(F.FilesInChrome):
         missing = self.page({"go": self.url("docs/none.md")}, {"until": "!!document.querySelector('#view .hint')", "ms": 8000}, {"eval": LOOK})[-1]["eval"]
         self.assertIsNone(missing["close"], missing)
 
+    def test_the_words_of_a_link_that_did_not_open_are_clear_of_the_apps_bar(self):
+        """The iPhone app's sheet lays its bar "Files" over the top of the page (the safe area): the heading stood under it."""
+        got = self.page({"size": [390, 740]}, {"safe": {"top": 60, "bottom": 34}}, {"go": "about:blank"},
+                        {"go": f"http://127.0.0.1:{self.port}/open?path=/nowhere/x.md", "init": UA % "iOS"},
+                        {"until": "!!document.querySelector('.lost-in h1')", "ms": 8000},
+                        {"eval": "document.querySelector('.lost-in h1').getBoundingClientRect().top"})
+        self.assertGreaterEqual(got[-1]["eval"], 60 + 24, got)   # with the page's own margin, not at the very edge
+
     def test_a_link_that_did_not_open_is_a_page_with_a_way_out(self):
         bad = quote("/nowhere/<b>x</b>.md")
         look = {"eval": "[document.querySelector('.lost-in').innerText, [...document.querySelectorAll('.ways a')].filter((a) => a.checkVisibility()).map((a) => a.getAttribute('href')), document.querySelectorAll('.path b').length]"}

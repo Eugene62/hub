@@ -48,7 +48,8 @@ extension HubE2E {
         shot("out-usage")
         try XCTUnwrap(back, "a way back over Usage").tap()
         XCTAssertTrue(waitAddress("#/sessions", 10), "where it was opened from: \(address())")
-        XCTAssertEqual(documents(), loads, "the page was never loaded anew")
+        // the stand's log counts Files' own document as well ("GET /" after its /open): one for each file that opened
+        XCTAssertEqual(documents(), loads + 2, "the hub's page was never loaded anew")
         self.back()
     }
 

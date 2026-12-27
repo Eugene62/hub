@@ -305,6 +305,7 @@ li.mg-del { animation-name: mg-del-block; }
 .specbar > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 /* a link that did not open (lost.html, modules/files/lost.py): what happened, the path asked for and the ways out */
 body.lost { background: var(--background); }
+html.in-app body.lost { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }   /* the iPhone app's sheet lays its bar over the top */
 .lost-in { box-sizing: border-box; max-width: 480px; margin: 0 auto; padding: var(--space-8) var(--space-4); }
 .lost h1 { margin: 0 0 var(--space-2); font-size: var(--text-xl); line-height: 1.3; }
 .lost p { margin: 0 0 var(--space-3); }

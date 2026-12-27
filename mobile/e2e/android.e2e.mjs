@@ -1004,7 +1004,7 @@ for (const kept of [false, true]) {
       if (SHOTS) { await sleep(8000); shot(`silent-${kept ? "kept" : "new"}-1-waiting`); }   // before and after: the same moment
       const waiting = await until("Back to hubs over the wait", () => { const x = screen(); return /text="Back to hubs"/.test(x) && x; }, 12000);
       console.log(`HUBE2E Back to hubs in ${Date.now() - t0} ms`);
-      assert.ok(!/text="Try again"/.test(waiting), "still waiting: no Try again yet");
+      if (Date.now() - t0 < 9000) assert.ok(!/text="Try again"/.test(waiting), "still waiting: no Try again yet");   // it comes at 10 s
       assert.match(waiting, /text="Silent hub"/, "which hub it waits for");
       tapText(waiting, "Back to hubs");
       await until("the list", () => cdp("localhost", "!!document.querySelector('section.group.add') && !!document.querySelector('h1')"));

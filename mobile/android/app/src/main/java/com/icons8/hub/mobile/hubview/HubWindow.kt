@@ -553,7 +553,7 @@ class HubWindow(
             }
             LoadingView.Stage.READY, LoadingView.Stage.FAILED -> {
                 waits += 1
-                Log.i(TAG, "the page answered within ${wait.longest} ms")
+                Log.i(TAG, "the page answered within ${wait.longest} ms, ${wait.longestBefore} ms before its document")
                 if (loading.stage == LoadingView.Stage.FAILED) return
                 wanted?.let { show(it) }
                 wanted = null
@@ -718,6 +718,11 @@ class HubWindow(
         // turns into a download; never for a change of the address inside the page, nor over a picture or a video of the
         // hub's opened in the window
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+            started(view, url)
+            wait.landed()   // after it: a page that reloaded itself begins its wait there
+        }
+
+        private fun started(view: WebView, url: String) {
             if (hub.direct || origin(url) != origin(hub.web) || !LinkPolicy.isPage(url)) return
             if (loading.stage == LoadingView.Stage.READY) {
                 Log.i(TAG, "the page reloads itself")

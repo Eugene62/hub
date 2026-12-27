@@ -15,33 +15,38 @@ public struct PageWait {
         case over
     }
 
-    /// The owner, 27.12: nobody waits 45 s for a button, the app is closed by then.
+    /// Nobody waits 45 s for a button: the app is closed by then.
     public static let offerAt: TimeInterval = 10
-    /// A page that has answered once and then says nothing this long hangs. A live one at its heaviest (hundreds of sessions, a
+    /// A page whose document is in and that says nothing this long hangs. A live one at its heaviest (hundreds of sessions, a
     /// cold start) was silent for 0.5 s with the processor slowed 6 times, 0.9 s — 10 times, 2.2 s — 20 times.
     public static let hungAfter: TimeInterval = 4.5
-    /// The same before the first answer: the page's process may only be starting.
-    public static let firstAnswer: TimeInterval = 15
+    /// The same before its document is in: the page's process may only be starting (3.7 s on a busy simulator).
+    public static let landsIn: TimeInterval = 15
     /// How long the hub's first state may take after its page (a big hub's is megabytes through the channel).
     public static let stateFor: TimeInterval = 45
 
     private var whole: TimeInterval = 0, silent: TimeInterval = 0, state: TimeInterval = 0
-    private var heard = false, offered = false
-    /// The longest silence of a page that answered after it.
-    public private(set) var longest: TimeInterval = 0
+    private var isIn = false, offered = false
+    /// The longest silence of a page that answered after it, and the one before its document was in.
+    public private(set) var longest: TimeInterval = 0, longestBefore: TimeInterval = 0
 
     public init() {}
 
     /// The page answered a look.
     public mutating func answered() {
-        if heard { longest = max(longest, silent) }
-        heard = true
+        if isIn { longest = max(longest, silent) } else { longestBefore = max(longestBefore, silent) }
         silent = 0
+    }
+
+    /// The page's document is in: its process runs.
+    public mutating func landed() {
+        answered()
+        isIn = true
     }
 
     /// Another load of the same wait: whoever waits, waits on; what the page before it said is not this one's.
     public mutating func again() {
-        heard = false
+        isIn = false
         silent = 0
         state = 0
     }
@@ -53,7 +58,7 @@ public struct PageWait {
         whole += t
         if asked { silent += t }
         state = inState ? state + t : 0
-        if asked, silent >= (heard ? Self.hungAfter : Self.firstAnswer) { return .hung }
+        if asked, silent >= (isIn ? Self.hungAfter : Self.landsIn) { return .hung }
         if state > Self.stateFor { return .over }
         if whole >= Self.offerAt, !offered {
             offered = true

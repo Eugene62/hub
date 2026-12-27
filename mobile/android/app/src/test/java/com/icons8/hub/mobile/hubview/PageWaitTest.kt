@@ -23,6 +23,7 @@ class PageWaitTest {
     @Test
     fun aPageThatHangsIsSaidInSeconds() {
         val w = PageWait()
+        w.landed()
         assertTrue(w.run(3000).isEmpty())
         val said = w.run(20_000, answers = false)
         assertEquals(listOf(Word.HUNG), said.map { it.second })
@@ -38,17 +39,26 @@ class PageWaitTest {
     @Test
     fun aLongTaskOfALivePageIsNoHang() {
         val w = PageWait()
-        w.answered()
+        w.landed()
         assertTrue(w.run(2500, answers = false).isEmpty())
         w.answered()
         assertEquals(2500, w.longest)
         assertTrue(w.run(4000, answers = false).isEmpty())
     }
 
+    /** Before the document is in, whatever answered then (the blank page of a new window): on a slow phone the page's process
+     *  takes seconds to start, and a live page must not be loaded anew for it. */
     @Test
     fun aProcessThatOnlyStartsHasLonger() {
         val w = PageWait()
+        w.answered()
         assertEquals(listOf(Word.OFFER), w.run(14_000, answers = false).map { it.second })
+        w.landed()
+        assertEquals(14_000, w.longestBefore)
+        assertTrue(w.run(4000, answers = false).isEmpty())
+        assertEquals(listOf(Word.HUNG), w.run(1000, answers = false).map { it.second })
+        w.again()
+        assertTrue(w.run(14_000, answers = false).isEmpty())
         assertEquals(listOf(Word.HUNG), w.run(2000, answers = false).map { it.second })
     }
 
@@ -64,7 +74,7 @@ class PageWaitTest {
     @Test
     fun nobodyWaitsNothingIsCounted() {
         val w = PageWait()
-        w.answered()
+        w.landed()
         assertTrue(w.run(100_000, shown = false, state = true, answers = false).isEmpty())
         assertEquals(Word.NOTHING, w.look(600_000, shown = true, asked = true, inState = true))
         assertEquals(Word.HUNG, w.run(20_000, state = true, answers = false).first().second)

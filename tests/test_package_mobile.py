@@ -285,7 +285,7 @@ class LoadingScreen(unittest.TestCase):
         wait_kt = self.read(self.HUB, "PageWait.kt")
         wait_swift = self.read("ios", "HubKit", "Sources", "HubKit", "PageWait.swift")
         for ms, name_kt, name_swift in ((10_000, "OFFER_AT", "offerAt"), (4_500, "HUNG_AFTER", "hungAfter"),
-                                        (15_000, "FIRST_ANSWER", "firstAnswer"), (45_000, "STATE_FOR", "stateFor")):
+                                        (15_000, "LANDS_IN", "landsIn"), (45_000, "STATE_FOR", "stateFor")):
             self.assertIn(f"const val {name_kt} = {ms:_}L", wait_kt)
             self.assertIn(f"static let {name_swift}: TimeInterval = {ms / 1000:g}\n", wait_swift)
         # the window's end is no end of the app: Files' page of that process goes first, and with no profiles, when the

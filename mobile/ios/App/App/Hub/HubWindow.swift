@@ -525,7 +525,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
             lookAtWait(gen: waitGen)
         case .ready, .failed:
             waitGen += 1
-            NSLog("HubTiming the page answered within %d ms", Int(wait.longest * 1000))
+            NSLog("HubTiming the page answered within %d ms, %d ms before its document", Int(wait.longest * 1000), Int(wait.longestBefore * 1000))
             guard loading.stage == .ready else { return }
             if let to = wanted { show(to) }   // (else shown as the screen went)
             onThere?(hub.id)
@@ -1068,6 +1068,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
             keptShown(since: Date())
         }
         restore.committed(webView, navigation)
+        if webView === web { wait.landed() }   // after it: a page that reloaded itself begins its wait there
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {

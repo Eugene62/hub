@@ -7,7 +7,7 @@ extension HubE2E {
     private func set(_ name: String, _ text: String = "") throws { try text.write(toFile: mark(name), atomically: true, encoding: .utf8) }
     private func unset(_ name: String) { try? FileManager.default.removeItem(atPath: mark(name)) }
     private func isSet(_ name: String) -> Bool { FileManager.default.fileExists(atPath: mark(name)) }
-    private var field: XCUIElement { app.textViews.firstMatch }
+    private var field: XCUIElement { app.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Message to")).firstMatch }
 
     /// The hub at a chat, a draft in its field if asked for; nothing is kept: the hub as last seen would be a state of its own.
     private func atChat(_ place: String, draft: String? = nil) throws {
@@ -124,21 +124,19 @@ extension HubE2E {
         app.terminate()
     }
 
-    /// A slow hub is no failure: its state in 20 s, the page comes by itself, loaded once, and nothing was said on the way.
+    /// A slow hub is no failure: its state in 20 s, the page comes by itself and nothing was said on the way. (That it is
+    /// loaded once the Android step holds: there the page can be asked.)
     func test4uASlowStateIsWaitedFor() throws {
         defer { flows() }
         try atChat("s/maps-01")
         try reloaded()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "the app in front again")
-        Thread.sleep(forTimeInterval: 6)
-        let loaded = documents()
-        Thread.sleep(forTimeInterval: 14)
+        Thread.sleep(forTimeInterval: 20)
         XCTAssertTrue(app.buttons["Try again"].exists, "beside the loading")
         unset("hold-stream")
         for _ in 0..<60 where app.buttons["Try again"].exists { Thread.sleep(forTimeInterval: 0.5) }
         XCTAssertFalse(app.buttons["Try again"].exists, "the screen went by itself")
         XCTAssertTrue(waitAddress("#/s/maps-01", 5), "the chat it was at: \(windowURL(2))")
-        XCTAssertEqual(documents(), loaded, "not loaded again")
         XCTAssertFalse(isSet("try-again"), "nothing was said")
         app.terminate()
     }

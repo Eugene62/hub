@@ -18,6 +18,7 @@ final class PageWaitTests: XCTestCase {
 
     func testAPageThatHangsIsSaidInSeconds() {
         var w = PageWait()
+        w.landed()
         XCTAssertTrue(run(&w, 3).isEmpty)
         let said = run(&w, 20, answers: false)
         XCTAssertEqual(said.map(\.1), [.hung])
@@ -34,16 +35,25 @@ final class PageWaitTests: XCTestCase {
     /// The heaviest live start measured, the processor slowed 20 times.
     func testALongTaskOfALivePageIsNoHang() {
         var w = PageWait()
-        w.answered()
+        w.landed()
         XCTAssertTrue(run(&w, 2.5, answers: false).isEmpty)
         w.answered()
         XCTAssertEqual(w.longest, 2.5)
         XCTAssertTrue(run(&w, 4, answers: false).isEmpty)
     }
 
+    /// Before the document is in, whatever answered then (the blank page of a new window): on a slow phone the page's process
+    /// takes seconds to start, and a live page must not be loaded anew for it.
     func testAProcessThatOnlyStartsHasLonger() {
         var w = PageWait()
+        w.answered()
         XCTAssertEqual(run(&w, 14, answers: false).map(\.1), [.offer])
+        w.landed()
+        XCTAssertEqual(w.longestBefore, 14)
+        XCTAssertTrue(run(&w, 4, answers: false).isEmpty)
+        XCTAssertEqual(run(&w, 1, answers: false).map(\.1), [.hung])
+        w.again()
+        XCTAssertTrue(run(&w, 14, answers: false).isEmpty)
         XCTAssertEqual(run(&w, 2, answers: false).map(\.1), [.hung])
     }
 
@@ -57,7 +67,7 @@ final class PageWaitTests: XCTestCase {
     /// Neither the app's time in the background nor a hidden window's; a frozen app's look counts a second at most.
     func testNobodyWaitsNothingIsCounted() {
         var w = PageWait()
-        w.answered()
+        w.landed()
         XCTAssertTrue(run(&w, 100, shown: false, state: true, answers: false).isEmpty)
         XCTAssertEqual(w.look(after: 600, shown: true, asked: true, state: true), .nothing)
         XCTAssertEqual(run(&w, 20, state: true, answers: false).first?.1, .hung)

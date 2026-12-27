@@ -431,6 +431,48 @@ class Run:
         self.check("download from Files: the file came", os.path.isdir(downloads), downloads)
         left = [os.path.join(d, n) for d, _, fs in os.walk(downloads) for n in fs]
         self.check("download from Files: no file left after the share sheet", not left, str(left)[:500])
+        self.ways_out()
+
+    def ways_out(self):
+        """What opens over a chat and how it is left (WaysOutE2E.swift): a session with a picture it sent, a document, a page
+        that fills the screen, and a file gone since; a card that names the picture among its files."""
+        import struct
+        import zlib
+        state = os.path.join(self.tmp, "state")
+        docs, att = os.path.join(self.tmp, "docs"), os.path.join(state, "attachments", "ways")
+        os.makedirs(docs, exist_ok=True)
+        os.makedirs(att, exist_ok=True)
+        open(os.path.join(docs, "plan.md"), "w").write("# Plan\n\n" + "A long line of the plan.\n\n" * 60)
+        open(os.path.join(docs, "full.html"), "w").write(
+            "<meta name=viewport content='width=device-width'><style>body{margin:0}div{position:fixed;inset:0;"
+            "background:#246;color:#fff;padding:40px}</style><div>Full screen</div>")
+        part = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))  # noqa: E731
+        picture = os.path.join(att, "after.png")
+        with open(picture, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", 300, 200, 8, 2, 0, 0, 0))
+                    + part(b"IDAT", zlib.compress((b"\0" + b"\x30\x80\xe0" * 300) * 200)) + part(b"IEND", b""))
+        sys.path.insert(0, CORE)
+        from core import journal
+        j, who = journal.Journal(os.path.join(state, "journal.jsonl")), "ways-out"
+        owner, by = {"channel": "cli", "owner": True}, {"channel": "session", "owner": False, "sender": "ways-out"}
+        j.append("session.requested", who, {"session_id": "s-wo", "cwd": docs, **owner})
+        j.append("session.started", who, {"session_id": "s-wo"})
+        m = j.append("message.received", None, {"to": who, "text": "show it", **owner})
+        j.append("turn.started", who, {"marker": f"m{m['seq']}"})
+        j.append("owner.file", None, {"path": picture, "caption": None, **by})
+        for name in ("plan.md", "full.html", "gone.md"):   # a sent document opens its source in Files; the last has none
+            j.append("owner.file", None, {"path": os.path.join(att, name), "source": os.path.join(docs, name), "caption": None, **by})
+        j.append("permission.requested", who, {"request_id": "r-wo", "tool": "AskUserQuestion", "interactive": True, "input": {"questions": [
+            {"question": "Which one?", "multiSelect": False, "options": [{"label": "One", "description": "a"}, {"label": "Two", "description": "b"}]}]}})
+        self.ui("test48dWaysOut")
+        # the page's own password, not the gate of fakehub: its real form comes through the channel
+        env = {"HUB_CONFIG_DIR": os.path.join(self.tmp, "cfg"), "HUB_STATE_DIR": state}
+        lock = lambda code: self.sh([PY, "-c", f"from core import pagepass; {code}"], cwd=CORE, env=env, check=True)  # noqa: E731
+        lock("pagepass.set_password('made-up-password-1')")
+        try:
+            self.ui("test48eSignInHasAWayToTheHubs")
+        finally:
+            lock("pagepass.take_off()")
 
     def vault_py(self, code):
         """Python of the stand's hub (its state, settings and pylib) — the vault as its page process opens it."""
@@ -526,7 +568,7 @@ class Run:
         finally:
             self.env_extra = {}
             self.sh(["xcrun", "simctl", "ui", self.udid, "appearance", "light"])
-        self.files_download()
+        self.files_download()   # and what else opens over a chat (its end)
         # back from a plugin's view (Usage) at once and after the background loads no document anew; a page iOS ended in
         # the background comes back under the loading screen, on the view it was on (a tester, 13.12)
         self.ui("test49BackFromUsage")

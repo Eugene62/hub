@@ -6,6 +6,10 @@
 import { el, icon } from "./dom.js";
 import { t, dir } from "./i18n.js";
 
+// In the phone app a link to a file of the page itself (/api/file: a picture, a video, a sound a session sent, from a card's "Files",
+// a path in a text, the viewer of the "Files" view) loaded the bare file in place of the hub, with nothing to press to leave it: it
+// opens here too. "Open file" is then "Download" (the app hands it to the system's share sheet).
+
 const PICK = ".feed .thumbs img, .feed .attach-list img, .feed .tool-img, .feed .opt-img";
 let box = null, list = [], at = 0;
 
@@ -17,6 +21,8 @@ function build() {
   box.setAttribute("aria-label", t("web.lightbox.image"));
   const img = el("img", "lb-img");
   img.alt = "";
+  const media = el("div", "lb-media");   // a video's or a sound's player stands here instead of the picture
+  media.hidden = true;
   const btn = (cls, label, ico, fn) => {
     const b = el("button", "lb-btn " + cls);
     b.type = "button";
@@ -34,9 +40,9 @@ function build() {
   open.rel = "noopener";
   open.addEventListener("click", (e) => e.stopPropagation());
   bar.append(count, name, open);
-  box.append(img, btn("lb-prev", t("web.lightbox.prev"), "‹", () => go(-1)), btn("lb-next", t("web.lightbox.next"), "›", () => go(1)),
+  box.append(img, media, btn("lb-prev", t("web.lightbox.prev"), "‹", () => go(-1)), btn("lb-next", t("web.lightbox.next"), "›", () => go(1)),
     btn("lb-close", t("web.lightbox.close"), icon("close"), close), bar);
-  box.addEventListener("click", (e) => { if (e.target === box) close(); });   // outside the image
+  box.addEventListener("click", (e) => { if (e.target === box || e.target.classList.contains("lb-media")) close(); });   // outside the image
   img.addEventListener("click", (e) => {   // on the image — as is (so a before/after screenshot can be read whole), again — fit to window
     e.stopPropagation();
     box.classList.toggle("zoom");
@@ -68,12 +74,23 @@ function build() {
 function show() {
   const src = list[at];
   box.classList.remove("zoom");
-  const img = box.querySelector(".lb-img");
-  img.src = src.src;
+  const img = box.querySelector(".lb-img"), media = box.querySelector(".lb-media");
+  img.hidden = !!src.play;
+  media.hidden = !src.play;
+  media.replaceChildren();
+  if (src.play) {
+    const v = el(src.play);
+    Object.assign(v, { controls: true, playsInline: true, src: src.src });
+    v.setAttribute("aria-label", src.name);
+    media.append(v);
+    img.removeAttribute("src");
+  } else img.src = src.src;
   img.alt = src.alt || "";
   box.querySelector(".lb-count").textContent = `${at + 1} / ${list.length}`;
   box.querySelector(".lb-name").textContent = src.name;
-  box.querySelector(".lb-open").href = src.src;
+  const open = box.querySelector(".lb-open");
+  open.href = src.src;
+  if (inApp()) { open.href = asFile(src.src); open.download = src.name; open.removeAttribute("target"); open.textContent = t("web.lightbox.download"); }
   box.querySelectorAll(".lb-prev, .lb-next").forEach((b) => { b.hidden = list.length < 2; });
   box.querySelector(".lb-count").hidden = list.length < 2;
 }
@@ -88,6 +105,7 @@ export function close() {
   if (!box || box.hidden) return false;
   box.hidden = true;
   box.querySelector(".lb-img").removeAttribute("src");
+  box.querySelector(".lb-media").replaceChildren();   // the player stops
   document.documentElement.classList.remove("lb-open");
   last?.focus?.();
   if (held) {   // the history step the viewer took: give it back (the page stays where it was)
@@ -123,9 +141,13 @@ function nameOf(src) {
 }
 
 export function openLightbox(imgs, i) {
+  openList(imgs.map((im) => ({ src: im.currentSrc || im.src, alt: im.alt, name: nameOf(im.src) })), i);
+}
+
+function openList(files, i) {
   if (!box) build();
   last = document.activeElement;
-  list = imgs.map((im) => ({ src: im.currentSrc || im.src, alt: im.alt, name: nameOf(im.src) }));
+  list = files;
   at = Math.max(0, i);
   show();
   box.hidden = false;
@@ -137,13 +159,32 @@ export function openLightbox(imgs, i) {
 // a click on a feed image opens the lightbox with the images of the same message (not a new tab)
 document.addEventListener("click", (e) => {
   const im = e.target.closest?.(PICK);
-  if (!im || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+  if (!im) return bareFile(e);
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
   e.preventDefault();
   e.stopPropagation();
   const scope = im.closest(".row") || im.closest(".feed");
   const imgs = [...scope.querySelectorAll(PICK.replaceAll(".feed ", ""))];
   openLightbox(imgs, imgs.indexOf(im));
 }, true);
+
+// what the server shows in place, not as a download (modules/web/server.py /api/file): pictures, video, sound
+const inApp = () => document.documentElement.classList.contains("in-app");
+const PLAY = { video: /\.(mp4|m4v|webm|mov|mkv|ogv|avi|mpe?g|3gp)$/i, audio: /\.(mp3|m4a|wav|ogg|oga|opus|aac|flac|weba)$/i };
+const PICTURE = /\.(png|jpe?g|gif|webp|avif|bmp|ico|hei[cf]|tiff?)$/i;
+// the address of the same file as a download: the server names it in its answer (Android's app takes the name from there)
+const asFile = (src) => { const u = new URL(src, location.href); if (u.pathname === "/api/file") u.searchParams.set("download", "1"); return u.href; };
+function bareFile(e) {
+  const a = inApp() && !e.defaultPrevented && e.target.closest?.("a[href]");
+  if (!a || a.hasAttribute("download")) return;
+  const url = new URL(a.href, location.href);
+  if (url.origin !== location.origin || url.pathname !== "/api/file") return;
+  const name = nameOf(a.href), play = Object.keys(PLAY).find((k) => PLAY[k].test(name));
+  if (!play && !PICTURE.test(name)) return;   // the rest comes as a download: nothing replaces the page
+  if (a.closest("#flib-viewer, .lightbox")) { a.href = asFile(a.href); a.download = name; a.removeAttribute("target"); return; }   // it is shown already: this link takes the file itself
+  e.preventDefault();
+  openList([{ src: a.href, name, play }], 0);
+}
 
 // keys — ahead of the others: Esc closes the image rather than stopping the turn or closing the file
 window.addEventListener("keydown", (e) => {

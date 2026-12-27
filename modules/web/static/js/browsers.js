@@ -2,6 +2,7 @@
 import { el, time } from "./dom.js";
 import { S } from "./state.js";
 import { t } from "./i18n.js";
+import { usersFold } from "./phonerow.js";
 
 const KIND = { local: t("web.browsers.kind_local"), remote: t("web.browsers.kind_remote") };
 const RISK = { "owner-data": t("web.browsers.risk_owner_data"), money: t("web.browsers.risk_money"), prod: t("web.browsers.risk_prod"),
@@ -24,17 +25,15 @@ function row(b) {
   if (b.idle) body.append(el("div", "why muted", t("web.browsers.idle_note")));
   for (const r of b.risk || []) body.append(el("div", "why muted", RISK[r] || r));
   const users = el("div", "meta");
-  if (b.users.length) {
-    users.append(document.createTextNode(t("web.browsers.connected")));
-    b.users.forEach((u, i) => {
-      const a = el("a", null, u === "hub" ? t("web.browsers.hub") : u);
-      a.href = "#/s/" + encodeURIComponent(u);
-      users.append(...(i ? [document.createTextNode(", "), a] : [a]));
-    });
-  } else {
-    users.textContent = t("web.browsers.no_sessions", { tool: b.tool });
-  }
-  body.append(users);
+  const links = b.users.flatMap((u, i) => {
+    const a = el("a", null, u === "hub" ? t("web.browsers.hub") : u);
+    a.href = "#/s/" + encodeURIComponent(u);
+    return i ? [document.createTextNode(", "), a] : [a];
+  });
+  const fold = usersFold(b.name, b.users, links);
+  if (!links.length) users.textContent = t("web.browsers.no_sessions", { tool: b.tool });
+  else if (!fold) users.append(document.createTextNode(t("web.browsers.connected")), ...links);
+  body.append(fold || users);
   li.append(st, body);
   return li;
 }

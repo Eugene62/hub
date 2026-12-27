@@ -34,6 +34,21 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean, dark: the eye that shows and hides what you type into a hidden field of a secret is drawn again. The button was
   there and worked, but it was empty: its two icons had no file for the dark look. The light look is as before. Reload
   the page, no restart needed — thanks: @visualpharm (PR #290)
+- Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
+  The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
+  stands on top; a plugin's author has nothing to change. A picture, a video or a sound from a question's "Files" opens over the
+  chat with a cross and "Download"; it used to take the chat's place. "Away" with many deputies keeps "Cancel" in sight, the
+  crosses of the file viewer and of a secret's window are out from under the notch, a board shows "Feed | Board" again, small
+  buttons take a finger. The same on a phone turned on its side
+- "Usage" on a phone: every limit of Claude and Codex and the chart by day on the first screen, the sessions a line each. The
+  percents and the sums used to stand past the right edge
+- A file on a phone has one row of buttons, the rest under "…", and starts right below it; the "Files" page shows files on its
+  first screen; a link to a file that is gone opens a page with a way out, on a computer too; a link from one Markdown document
+  to another opens that document; the sign-in by password looks like the hub
+- Settings, Schedule and Skills on a phone: a plugin opens by a press on its row, what a module or a plugin is for takes two
+  lines instead of three words, a browser says how many sessions use it, "Accounts" has no frame inside a frame, the offer of
+  a PIN is one row of fields, "What's new" no longer slides sideways, the calls of a skill are named
+  All of these need `hub restart web files`; the app itself needs no update. A computer looks as before
 - The phone app no longer stays on "Loading the hub…", with its next build. When the hub's page hangs, the app notices it in
   about five seconds and opens the hub anew by itself, in the same chat, with what you had typed; if the page hangs again,
   it says so and offers "Try again". A hub that is only slow, as after its update, is waited for as before, and after ten

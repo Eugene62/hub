@@ -1157,6 +1157,12 @@ Create controls once and update them in place to retain search text, focus and s
 uses no space; on a narrow screen the controls wrap and fields shrink, so do not give them a fixed width. Older hosts
 ignore this callback; keep a fallback inside the view when the capability is absent.
 
+**The way out of a view in the phone app (API 1.53).** On a phone the list of sessions is another screen, and the app has no
+"back" of a browser. There the page puts a header over every view: "‹", which leads where the view was opened from (as
+`ctx.close()` does), and the view's `title`; the view gets the room under it. Nothing to do in a plugin. A view that draws a
+back button of its own on a narrow screen says `ownBack: true` in `addView({...})` and keeps the whole screen. A browser and
+a wide window have no such header. `hub.capabilities.viewBack === 1` tells whether this page does it.
+
 **A number on the ☰ item (1.36).** `badge` in `addView({...})` is a positive whole number shown as plain text at the right
 of the view's ☰ item (0, a string, a negative or fractional number or anything else shows nothing). To change it, register
 the view again with the new number. Older hosts ignore it; `hub.capabilities.viewBadge === 1` tells whether this one shows it.

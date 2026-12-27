@@ -15,6 +15,7 @@ import { problems } from "./ext.js";
 import { locale, t } from "./i18n.js";
 import { band, linkRow, menuButton } from "./setrows.js";
 import { linkView } from "./pluginlink.js";
+import { pluginOpens } from "./phonerow.js";
 
 const KINDS = (p) => p.kinds || [p.web && t("web.plugins.kind_page"), p.run && t("web.plugins.kind_process"), (p.themes || []).length && t("web.plugins.kind_themes")].filter(Boolean);
 const LACK = { icon: t("web.plugins.lack_icon"), description: t("web.plugins.lack_description"), why: t("web.plugins.lack_why") };
@@ -373,6 +374,8 @@ function installedRow(p) {
     menu.addEventListener("toggle", () => { if (menu.open) menuName = p.name; else if (menuName === p.name) menuName = null; });
     bar.append(menu);
   } else bar.append(el("span", "plugin-sp"));   // the switches stand in one column
+  pluginOpens(r, p.name, short, main, bar, [KINDS(p).join(", "), [from && t("web.plugins.from_catalog", { name: from }), p.commit && t("web.plugins.commit", { commit: p.commit })].filter(Boolean).join(", "),
+    !p.bundled && p.web && t("web.plugins.full_access"), ...warns.slice(1)]);
   main.append(note);
   r.append(icon(p), main, bar);
   return r;

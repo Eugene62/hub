@@ -177,6 +177,40 @@ class PhoneExits(E.PageInChrome):
                                           {"until": f"!!document.querySelector('{button}')?.getClientRects().length", "ms": 4000}, {"sleep": 500}, self.box(button), {"tap": button}, {"until": gone, "ms": 3000})
                     self.fits(got[-3]["eval"], got)
 
+    def test_on_its_side_a_phone_shows_the_way_out_of_a_dialog_and_of_settings(self):
+        """844 × 390: "Away" was taller than the window again, and the sections of Settings, scrolled to the chosen one, took
+        "All sessions" off the screen."""
+        cases = (("#/sessions", [{"eval": "document.querySelector('.away-nav').click(), 1"}], ".away-dlg .btns .btn", "!document.querySelector('dialog[open]')"),
+                 ("#/settings/theme", [], ".setnav-back", "!location.hash.startsWith('#/settings')"))
+        for look in ("core:clean", "core:classic"):
+            for where, steps, button, gone in cases:
+                with self.subTest(look=look, button=button):
+                    got = self.page_until({"size": [844, 390]}, {"touch": True}, {"safe": {"left": 47, "right": 47, "bottom": 21}}, {"go": "about:blank", "look": None}, self.go(where, look),
+                                          {"until": "document.documentElement.dataset.hubState === 'ok'", "ms": 9000}, *steps, {"until": f"!!document.querySelector('{button}')?.getClientRects().length", "ms": 4000}, {"sleep": 500},
+                                          self.box(button), {"tap": button}, {"until": gone, "ms": 3000})
+                    box = got[-3]["eval"]
+                    self.assertGreaterEqual(min(box["w"], box["h"]), 43, got)
+                    self.assertGreaterEqual(min(box["top"], box["bottom"]), 0, got)
+
+    def test_a_board_of_the_phone_app_shows_its_way_back_to_the_feed_and_covers_nothing(self):
+        from unittest import mock
+        root = os.path.join(self.state, "directions")
+        os.makedirs(os.path.join(root, "maps", "backlog", "tasks"))
+        for i in range(1, 9):
+            with open(os.path.join(root, "maps", "backlog", "tasks", f"task-{i}.md"), "w") as f:
+                f.write(f"---\nid: TASK-{i}\ntitle: 'Slice {i}'\nstatus: To Do\n---\n\n## Description\n\nDetails {i}\n")
+        env = mock.patch.dict(os.environ, {"HUB_DIRECTIONS": root})
+        env.start()
+        self.addCleanup(env.stop)
+        self.j.append("task.backlog", None, {"slug": "maps", "channel": "session", "owner": False, "sender": "maps"})
+        self.settle()
+        switch = "main > .head .clean-board button:first-child"
+        got = self.page_until(*self.phone(), self.go("#/board/maps"), {"until": f"!!document.querySelector('.board-card') && !!document.querySelector('{switch}') && {STILL}", "ms": 9000}, {"sleep": 300},
+                              self.box(switch), {"eval": "document.querySelector('.boards-body > :first-child').getBoundingClientRect().top >= document.querySelector('.clean-board').getBoundingClientRect().bottom"},
+                              {"tap": switch}, {"until": "!document.querySelector('.boards-body') && !!document.querySelector('main .feed')", "ms": 4000})
+        self.fits(got[7]["eval"], got)
+        self.assertTrue(got[8]["eval"], got)
+
     def test_a_views_own_heading_is_not_said_twice_and_small_buttons_take_a_finger(self):
         add = ("import('/static/js/ext.js').then((m) => m.registerBuiltIn('core:clean', '/static/clean/', (hub) => hub.addView({ id: 'inbox', title: 'Inbox',"
                " render(r) { if (r.firstChild) return; r.innerHTML = '<h1>Inbox</h1><p>letters</p><h2>Today</h2><button class=\"btn small\">Reply</button>'; } }))), 1")

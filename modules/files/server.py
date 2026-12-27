@@ -164,7 +164,8 @@ def byte_range(header, size):
 def disposition(kind, name):
     """Content-Disposition with the file name: Cyrillic and spaces per RFC 5987, plus an ASCII name next to it for old clients."""
     plain = "".join(c if 32 <= ord(c) < 127 and c not in '"\\;' else "_" for c in name) or "file"
-    return f"{kind}; filename=\"{plain}\"; filename*=UTF-8''{quote(name, safe='')}"
+    # a plain name stands alone: Android's WebView reads a name only from a header with nothing after it
+    return f"{kind}; filename=\"{plain}\"" + ("" if plain == name else f"; filename*=UTF-8''{quote(name, safe='')}")
 
 
 def say(lang, key, **params):

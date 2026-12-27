@@ -103,23 +103,29 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
       }
     },
 
-    /** Left for the list while it waits for the hub's state: the hidden window sees the state come, and is shown as it was. */
+    /** Left for the list while it waits for the hub's state: the hidden window sees the state come, and one hidden longer
+     *  than the whole wait has not failed (its page lets its stream go after a while): shown again, the page is as it was. */
     async leftWaiting() {
+      const log = () => adb("logcat", "-d", "-s", "HubWindow:I");
       try {
         const port = await shownPage();
         sh("rm -f files/e2e-nothing-kept");   // a window left lives on hidden
-        await reloaded(port, "hold-stream");
-        const born = await until("its files are in, its state is not", () => cdp(`127.0.0.1:${port}`,
-          "document.readyState === 'complete' && document.documentElement.dataset.snap === '' && performance.timeOrigin", 3000), 30000);
-        await sleep(1000);
-        adb("shell", "input", "keyevent", "KEYCODE_BACK");
-        await until("the window off the screen", async () => !(await windowPage()));
-        adb("logcat", "-c");
-        fs.rmSync(mark("hold-stream"), { force: true });
-        await until("the hidden window saw the state", () => /state \(ok\) in/.test(adb("logcat", "-d", "-s", "HubWindow:I")), 15000);
-        await ask(0, "s/maps/q51");
-        await opensAt("#/s/maps/q51");
-        assert.equal(await cdp(`127.0.0.1:${port}`, "performance.timeOrigin"), born, "the same page, not loaded again");
+        for (const [place, hidden] of [["s/maps/q51", 0], ["s/maps/q52", 55000]]) {
+          await reloaded(port, "hold-stream");
+          const born = await until("its files are in, its state is not", () => cdp(`127.0.0.1:${port}`,
+            "document.readyState === 'complete' && document.documentElement.dataset.snap === '' && performance.timeOrigin", 3000), 30000);
+          await sleep(1000);
+          adb("logcat", "-c");
+          await cdp("localhost", "Capacitor.Plugins.HubView.close().then(() => 1)");   // the list, as the back gesture leaves
+          await until("the window off the screen", async () => !(await windowPage()));
+          await sleep(hidden);
+          fs.rmSync(mark("hold-stream"), { force: true });
+          if (!hidden) await until("the hidden window saw the state", () => /state \(ok\) in/.test(log()), 15000);
+          assert.doesNotMatch(log(), /state not in/, "no failure of a window nobody looks at");
+          await ask(0, place);
+          await opensAt(`#/${place}`);
+          assert.equal(await cdp(`127.0.0.1:${port}`, "performance.timeOrigin"), born, "the same page, not loaded again");
+        }
       } finally {
         await left();
       }
@@ -166,7 +172,7 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
     () => nothingKept(steps.twoAsked));
   test("a push tapped, the reloaded page's state never in: Try again opens its chat", { skip, timeout: 180000 },
     () => nothingKept(steps.askedThenFailed));
-  test("left for the list while the reloaded page waits for its state: the hidden window lives on", { skip, timeout: 120000 },
+  test("left for the list while the reloaded page waits for its state: the hidden window lives on", { skip, timeout: 240000 },
     () => nothingKept(steps.leftWaiting));
   test("the reloaded page's process hangs: the window says so, Try again opens the hub at the chat asked for",
     { skip, timeout: 240000 }, () => nothingKept(steps.hung));

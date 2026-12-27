@@ -722,7 +722,8 @@ class HubWindow(
         }
 
         /** The wait's end is counted by the app, not by the page's answers: a page whose process hangs gives none. Look by
-         *  look, a second at most for each: a frozen app's time is not the page's, nor is the background's. */
+         *  look, a second at most for each: a frozen app's time is not the page's, nor is the background's or a hidden window's
+         *  (its page lets its stream go after a while). */
         private fun stateWatch(wait: Int, waited: Long = 0) {
             if (destroyed || wait != waits || loading.stage != LoadingView.Stage.STATE) return
             if (waited > STATE_FOR) {
@@ -731,7 +732,7 @@ class HubWindow(
             }
             val looked = SystemClock.elapsedRealtime()
             main.postDelayed({
-                val front = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                val front = shown && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
                 stateWatch(wait, if (front) waited + minOf(1000L, SystemClock.elapsedRealtime() - looked) else waited)
             }, 500)
         }

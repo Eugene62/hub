@@ -513,7 +513,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     private var stateGen = 0
 
     /// The wait's end is counted by the app, not by the page's answers: a page whose process hangs gives none. Look by
-    /// look, a second at most for each: a suspended app's time is not the page's, nor is the background's.
+    /// look, a second at most for each: a suspended app's time is not the page's, nor is the background's or a hidden
+    /// window's (its page lets its stream go after a while).
     private func stateWatch(gen: Int, waited: TimeInterval = 0) {
         guard gen == stateGen, loading.stage == .state else { return }
         if waited > Self.stateFor {
@@ -522,8 +523,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         }
         let looked = ProcessInfo.processInfo.systemUptime
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            let took = UIApplication.shared.applicationState == .background ? 0 : min(1, ProcessInfo.processInfo.systemUptime - looked)
-            self?.stateWatch(gen: gen, waited: waited + took)
+            guard let self else { return }
+            let front = view.window != nil && UIApplication.shared.applicationState != .background
+            stateWatch(gen: gen, waited: front ? waited + min(1, ProcessInfo.processInfo.systemUptime - looked) : waited)
         }
     }
 

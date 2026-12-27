@@ -34,11 +34,19 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean, dark: the eye that shows and hides what you type into a hidden field of a secret is drawn again. The button was
   there and worked, but it was empty: its two icons had no file for the dark look. The light look is as before. Reload
   the page, no restart needed — thanks: @visualpharm (PR #290)
-- In the phone app every page of the ☰ menu has a button back. "Usage", "Flow" and the pages of plugins had none: you could
-  leave them only by a swipe from the edge. Now "‹" with the page's title stands on top and leads where you came from; a
-  plugin's author has nothing to change. "Usage" fits a phone: the percents of the limits and the sums of sessions stood
-  past the right edge, long names were cut. The app itself needs no update, a computer looks as before. Needs
-  `hub restart web`
+- Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
+  The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
+  stands on top; a plugin's author has nothing to change. A picture, a video or a sound from a question's "Files" opens over the
+  chat with a cross and "Download"; it used to take the chat's place. "Away" with many deputies keeps "Cancel" in sight, the
+  crosses of the file viewer and of a secret's window are out from under the notch, a board shows "Feed | Board" again, small
+  buttons take a finger. The same on a phone turned on its side
+- "Usage" on a phone: every limit of Claude and Codex and the chart by day on the first screen, the sessions a line each. The
+  percents and the sums used to stand past the right edge
+- A file on a phone has one row of buttons, the rest under "…", and starts right below it; the "Files" page shows files on its
+  first screen; a link to a file that is gone opens a page with a way out, on a computer too; a link from one Markdown document
+  to another opens that document; the sign-in by password looks like the hub
+- Settings, Schedule and Skills on a phone: rows open by a press, texts are whole, nothing slides sideways
+  All of these need `hub restart web files`; the app itself needs no update. A computer looks as before
 
 ### For sessions
 - `hub session wake <name> --about` takes `mN` (the message that carried the task, or the owner's message it is for) as

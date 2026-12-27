@@ -532,6 +532,15 @@ class HubWindow(
     private fun replaced() {
         loadBegan = System.nanoTime() / 1_000_000
         covers += 1
+        issued = false
+    }
+
+    /** ... and it is asked for (after the cookies): a document that comes before is of the load it replaces. */
+    private var issued = true
+    private fun issue(url: String, anew: Boolean) {
+        issued = true
+        again = anew
+        web.loadUrl(url)
     }
 
     /** The page's document, asked for then, could not come. */
@@ -637,14 +646,16 @@ class HubWindow(
     /** The page: loaded (again after "Try again": the hub's page itself, then where the one before it was — an address that
      *  differs in its # only would load nothing). */
     fun start() {
-        again = web.url != null
-        val start = if (again) hub.web else hub.start
-        if (again) wanted = place
+        val anew = web.url != null
+        val start = if (anew) hub.web else hub.start
+        if (anew) wanted = place
         replaced()
+        val load = covers
+        web.stopLoading()
         loading.loading()
         val secret = hub.launchSecret
         if (secret == null) {
-            web.loadUrl(start)
+            issue(start, anew)
             return
         }
         // the proxy's launch secret, in this hub's own cookie store, on both its origins — before the first request
@@ -655,7 +666,7 @@ class HubWindow(
         for (o in origins) {
             cookies.setCookie(o, "hub_launch=$secret; Path=/; HttpOnly; SameSite=Strict") {
                 left -= 1
-                if (left == 0) web.loadUrl(start)
+                if (left == 0 && load == covers) issue(start, anew)   // else a newer load goes instead
             }
         }
     }
@@ -718,6 +729,7 @@ class HubWindow(
         // turns into a download; never for a change of the address inside the page, nor over a picture or a video of the
         // hub's opened in the window
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+            if (!issued) return
             started(view, url)
             wait.landed()   // after it: a page that reloaded itself begins its wait there
         }
@@ -756,13 +768,13 @@ class HubWindow(
                 pageColor = null
                 paintBars()
             }
-            if (origin(url) == origin(hub.web) && loading.stage == LoadingView.Stage.LOADING) keptShown(view, SystemClock.elapsedRealtime())
+            if (origin(url) == origin(hub.web) && loading.stage == LoadingView.Stage.LOADING && issued) keptShown(view, SystemClock.elapsedRealtime(), waits)
         }
 
-        private fun keptShown(view: WebView, since: Long) {
-            if (loading.stage != LoadingView.Stage.LOADING || SystemClock.elapsedRealtime() - since > KEPT_FOR) return
+        private fun keptShown(view: WebView, since: Long, load: Int) {
+            if (load != waits || loading.stage != LoadingView.Stage.LOADING || SystemClock.elapsedRealtime() - since > KEPT_FOR) return
             view.evaluateJavascript("$KEPT_PROBE + ',' + $STRIP_PROBE") { v ->
-                if (loading.stage != LoadingView.Stage.LOADING) return@evaluateJavascript
+                if (load != waits || loading.stage != LoadingView.Stage.LOADING) return@evaluateJavascript
                 val answer = v?.trim('"') ?: ""
                 if (answer.startsWith("true,")) {
                     Log.i(TAG, "kept screen in ${SystemClock.elapsedRealtime() - since} ms")
@@ -771,11 +783,12 @@ class HubWindow(
                     PageProbe.steps(answer.substringAfter(','), false, hubs.size,
                         WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)).stripGone?.let { stripFor(it) }
                     loading.ready()
-                } else view.postDelayed({ keptShown(view, since) }, 150)
+                } else view.postDelayed({ keptShown(view, since, load) }, 150)
             }
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            if (!issued) return
             if (forgetForm && origin(url) == origin(hub.web)) {
                 forgetForm = false
                 view.clearHistory()   // everything before this page: the form and its tries

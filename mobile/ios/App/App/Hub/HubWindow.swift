@@ -424,6 +424,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
             #endif
             return
         }
+        guard issued else { return }
         if hub.direct, loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) != LinkPolicy.origin(hub.web) {
             loading.ready()   // a hub by address: its sign-in page is another origin; the window shows it
             return
@@ -511,6 +512,9 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     private var hung = false   // the page's process answers nothing
     /// When the window began its last load of the page: a failure of one before it is no news.
     private(set) var loadBegan: TimeInterval = 0
+    /// ... and it was asked for (after the cookie): a document that comes before is of the load it replaces.
+    private var issued = true
+    private var starts = 0
 
     /// Somebody waits: the window is on the screen, the app in front. A hidden window's page lets its stream go after a while.
     var waitedFor: Bool { view.window != nil && UIApplication.shared.applicationState != .background }
@@ -678,6 +682,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         let again = restore.lastPage != nil, start = again ? hub.web : hub.start
         if again { wanted = place }
         loadBegan = ProcessInfo.processInfo.systemUptime
+        issued = false
+        starts += 1
+        let mine = starts
+        web.stopLoading()
         loading.loading()
         restore.startOver()
         if again { restore.watchAnew() }
@@ -686,7 +694,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
             return
         }
         admit(secret) { [weak self] in
-            guard let self else { return }
+            guard let self, mine == self.starts else { return }   // else a newer load goes instead
             self.load(start)
         }
     }
@@ -749,6 +757,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
 
     private func load(_ s: String) {
         guard let u = URL(string: s) else { return }
+        issued = true
         web.load(URLRequest(url: u))
     }
 
@@ -1062,13 +1071,14 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard webView !== web || issued else { return }
         // the hub as last seen (appcache.js) is drawn by the page's own script, long before its load — which waits for
         // every picture and icon through the channel: the loading screen goes as soon as the page has drawn it
         if webView === web, loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
-            keptShown(since: Date())
+            keptShown(gen: waitGen, since: Date())
         }
         restore.committed(webView, navigation)
-        if webView === web { wait.landed() }   // after it: a page that reloaded itself begins its wait there
+        if webView === web, !restore.emptying { wait.landed() }   // after it: a page that reloaded itself begins its wait there
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -1078,17 +1088,17 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     /// How long the page's kept screen is looked for before its load (then the load decides).
     static let keptFor: TimeInterval = 15
 
-    private func keptShown(since: Date) {
-        guard loading.stage == .loading, !restore.emptying, Date().timeIntervalSince(since) < Self.keptFor else { return }
+    private func keptShown(gen: Int, since: Date) {
+        guard gen == waitGen, loading.stage == .loading, !restore.emptying, Date().timeIntervalSince(since) < Self.keptFor else { return }
         web.evaluateJavaScript(Self.keptProbe) { [weak self] v, _ in
-            guard let self, self.loading.stage == .loading, !self.restore.emptying else { return }
+            guard let self, gen == self.waitGen, self.loading.stage == .loading, !self.restore.emptying else { return }
             if v as? Bool == true {
                 NSLog("HubTiming kept screen %d ms", Int(Date().timeIntervalSince(since) * 1000))
                 self.loading.ready()
                 self.restore.afresh()
                 self.refreshEdge()
             } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.keptShown(since: since) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.keptShown(gen: gen, since: since) }
             }
         }
     }

@@ -607,7 +607,7 @@ class LoadingScreen(unittest.TestCase):
         # loading screen's plates go with it, also once seen: plates kept at the top would meet the page 32 lower at the
         # hand-over, on this and on every later loading screen of the window ("Try again", the page brought back)
         kt = self.read(self.HUB, "HubWindow.kt")
-        kept = self.body(kt, "private fun keptShown(view: WebView, since: Long)")
+        kept = self.body(kt, "private fun keptShown(view: WebView, since: Long, load: Int)")
         self.assertIn("$STRIP_PROBE", kept)
         self.assertLess(kept.index(".stripGone?.let { stripFor(it) }"), kept.index("loading.ready()"))
         strip = self.body(kt, "private fun stripFor(gone: Boolean, plates: Boolean = true)")

@@ -15,6 +15,7 @@
   // the page goes to the screen's edges (viewport-fit=cover) and keeps the safe area itself (html.in-app in files.css)
   if (/\bAgentsHub\/[0-9.]+ \((iOS|Android)\)/.test(navigator.userAgent)) {
     root.classList.add("in-app");
+    root.classList.toggle("on-ios", /\(iOS\)/.test(navigator.userAgent));   // its sheet closes with a cross, Android's layer with an arrow
     const vp = document.querySelector('meta[name="viewport"]');
     if (vp && !/viewport-fit/.test(vp.content)) vp.content += ", viewport-fit=cover";
   }

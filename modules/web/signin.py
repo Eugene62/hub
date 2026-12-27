@@ -1,12 +1,13 @@
 """The sign-in of the page by its password (core/pagepass.py): the form a browser sees without the cookie, POST /signin
-(a plain HTML form, no script: a foreign site cannot send it — access.cross_site refuses every cross-site POST) and
+(a plain HTML form: a foreign site cannot send it — access.cross_site refuses every cross-site POST) and
 POST /api/signout. The form carries nothing of the hub's data: its title (two hubs on one machine are told apart), the
-field, and how to take the password off in the terminal when it is forgotten."""
+field, and how to take the password off in the terminal when it is forgotten; its look on a phone is signlook.py."""
 import html
 import json
 from urllib.parse import parse_qs
 
 from core import pagepass
+from modules.web import signlook
 
 FORM_MAX = 4096   # the body of the form: the password is at most pagepass.MAX_LEN characters
 
@@ -50,8 +51,10 @@ def page(web, h, code=200, said=None):
     body = "".join(f"<p>{html.escape(x)}</p>" for x in lines)
     # the page's state for the phone app (mobile/PAGE-CONTRACT.md): the form to fill in, or a page with nothing to wait for
     state = "signin" if form else "ok"
-    doc = (f'<!doctype html><html lang="{html.escape(h.lang())}" data-hub-state="{state}"><head><meta charset="utf-8">'
-           '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">'
+    classes, cover, meta, top = signlook.head(title, h.headers.get("User-Agent"), h.t)
+    doc = (f'<!doctype html><html lang="{html.escape(h.lang())}" class="{classes}" data-hub-state="{state}">'
+           f'<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1{cover}">{meta}'
+           '<meta name="referrer" content="no-referrer">'
            f"<title>{html.escape(title)}</title><style>"
            # the scheme on the root: its text and canvas follow the dark one too (on the body only the fields did — black
            # text over the phone app's dark window)
@@ -60,8 +63,8 @@ def page(web, h, code=200, said=None):
            "form{display:flex;flex-direction:column;gap:.5em;margin:1em 0}input,button{font:inherit;padding:.5em}"
            # the warning's red: 5.1:1 on white, and a lighter one on the dark canvas (#c33 there is 3.6:1)
            ".hint{opacity:.7;font-size:.9em}.warn{color:#c33}@media(prefers-color-scheme:dark){.warn{color:#ff6b6b}}"
-           "</style></head>"
-           f"<body><h1>{html.escape(title)}</h1>{body}{form}</body></html>").encode()
+           f"{signlook.STYLE}</style><script>{signlook.SCRIPT}</script></head>"
+           f"<body>{top}{body}{form}</body></html>").encode()
     h.send_response(code)
     h.send_header("Content-Type", "text/html; charset=utf-8")
     h.send_header("Content-Length", str(len(doc)))

@@ -143,14 +143,34 @@
   .flib-groups, .flib-search { display: flex; }
   .flib-back { display: grid; width: 44px; margin-inline: -12px -6px; }
   .flib-close { display: none; }
-  .flib-search { flex: 1 1 100%; order: 5; }
-  .flib-top { padding: 10px 14px 2px; }
-  .flib-tabs, .flib-notes { padding-inline: 14px; }
-  .flib-body { padding: 6px 14px 24px; }
-  .flib-grid { columns: 2 140px; column-gap: 10px; }
-  .flib-tile .flib-meta .flib-agent { display: none; }
-  .flib-meta { flex-wrap: wrap; row-gap: 2px; }
-  .flib-tile .flib-head .flib-badge { width: 32px; height: 32px; }
+  /* three rows above the files: the title with the order and the look, the search, the filters (whose files, their type). The
+     view has its own padding (.ext-view): none is added inside it */
+  .flib .flib-top { padding: 0; gap: 4px 8px; }
+  .flib .flib-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .flib .flib-tools { min-width: 0; gap: 2px; }
+  .flib .flib-tools .flib-ib { flex: none; width: 40px; }
+  .flib .flib-tools .flib-select { min-width: 0; border-color: transparent; text-overflow: ellipsis; }
+  .flib .flib-search { flex: 1 1 100%; order: 5; }
+  .flib .flib-filters { display: flex; align-items: center; gap: 8px; padding-top: 6px; }
+  .flib .flib-groups { flex: 0 0 auto; width: auto; max-width: 42%; text-overflow: ellipsis; }
+  .flib .flib-select { min-height: 44px; }
+  .flib .flib-tabs { flex: 1 1 0; min-width: 0; gap: 0; margin-inline-end: -16px; padding: 0 16px 0 0; }
+  .flib .flib-notes { padding-inline: 0; }
+  .flib .flib-body { padding: 6px 0 24px; }
+  /* pictures in two columns, a document in a row of its own with room for its name; dense: a picture fills the place left
+     beside the one before it, so no half of a row stands empty */
+  .flib .flib-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 10px; align-items: start; }
+  .flib .flib-tile { margin: 0; }
+  .flib .flib-tile:not(:has(> .flib-img)) { grid-column: 1 / -1; border-color: transparent; border-radius: 10px; }
+  .flib .flib-tile:not(:has(> .flib-img)) + .flib-tile:not(:has(> .flib-img)) { margin-top: -10px; }
+  .flib .flib-tile:not(:has(> .flib-img)) .flib-head { padding: 6px 0; gap: 12px; }
+  .flib .flib-tile > .flib-img { aspect-ratio: 4 / 3 !important; min-height: 0; object-fit: cover; }   /* over the picture's own proportions (lib.js): even rows */
+  .flib .flib-tile > .flib-txt { padding: 8px 10px 10px; gap: 2px; }
+  .flib .flib-tile > .flib-txt .flib-meta { flex-wrap: wrap; gap: 2px 8px; }
+  .flib .flib-tile .flib-name, .flib .flib-row .flib-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+  .flib .flib-why { -webkit-line-clamp: 1; }
+  .flib .flib-tile > .flib-txt .flib-meta .flib-agent, .flib .flib-tile > .flib-txt .flib-folder { display: none; }
+  .flib .flib-row .flib-head { padding-inline: 0; }
   .flib-group, .flib-tab, .flib-ib { min-height: 44px; }
   .flib-viewer { padding: 64px 0 88px; }
   .flib-vmedia { border-radius: 0; }

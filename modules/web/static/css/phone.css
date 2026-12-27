@@ -22,9 +22,9 @@
   /* picking cards: the bar stands at the bottom edge alone (its field was hidden already; the rows beside the field shone through it) */
   html.in-app main:has(.select-foot) > .dock { visibility: hidden; }
   html.in-app .select-foot { visibility: visible; z-index: 3; }
-  /* the limits of two engines beside the model's name: a row of their own where both do not fit */
-  html.in-app .dock .status:has(> .limengines) { flex-wrap: wrap; }
-  html.in-app .dock .status:has(> .limengines) > .stat-left { flex-basis: 55%; }
+  html.in-app .select-foot .btn { min-height: 44px; }
+  /* the limits of two engines beside a lead's numbers (its executors, the model, the folder): a row of their own where both do not fit */
+  html.in-app .dock .status:has(> .limengines):has(.stat-par) { flex-wrap: wrap; }
 }
 
 /* a phone either way up: on its side the window is wide and low */

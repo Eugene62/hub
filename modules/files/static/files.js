@@ -7,6 +7,7 @@ import { locale, t } from "/web/js/i18n.js";
 import { langOf, numbered } from "/web/js/code.js";
 import { attach, detach, init as initComments } from "./comments.js";
 import { play, textOf } from "./magic.js";
+import { more } from "./more.js";
 
 
 const S = { root: null, path: "", file: null, editing: false, dirty: false, siblings: [] };
@@ -128,7 +129,7 @@ function crumbs() {
 }
 
 function actions() {
-  const a = $("acts");
+  const a = $("acts"), rare = [];   // rare — a phone keeps them under "…" (more.js)
   a.replaceChildren();
   const f = S.file;
   if (f && kindOf(f.rel) && !S.editing && (f.text != null || kindOf(f.rel) === "html")) a.append(viewSwitch(f));
@@ -145,7 +146,7 @@ function actions() {
       const edit = el("button", "btn", t("files.edit"));
       edit.type = "button";
       edit.addEventListener("click", () => { S.editing = true; renderFile(); });
-      a.append(edit);
+      rare.push(edit);
     }
   }
   if (f && !S.editing) {
@@ -156,8 +157,9 @@ function actions() {
       const b = el("a", `btn quiet icon-only ${cls}`);
       b.append(icon("back"));
       b.title = b.ariaLabel = label;
+      b.dataset.name = label.replace(/\s*[(\uff08][^()\uff08\uff09]*[)\uff09]\s*$/, "");   // the row of the phone's menu: without the key
       if (at >= 0 && other) b.href = href(S.root, other); else b.setAttribute("aria-disabled", "true");
-      a.append(b);
+      rare.push(b);
     }
   }
   if (f) {
@@ -166,7 +168,7 @@ function actions() {
     dl.download = f.rel.split("/").pop();
     dl.title = t("files.download_file");
     dl.append(icon("download"), t("files.download"));
-    a.append(dl);
+    rare.push(dl);
   }
   // show the file in its folder: the window opens on the hub machine's screen, so the button is only for a page opened
   // on that machine and only where it has a desktop; the server tells the file manager's id in the page (data-reveal)
@@ -180,21 +182,24 @@ function actions() {
         body: JSON.stringify({ root: S.root, path: f.rel }) });
       if (!r.ok) banner((await r.json().catch(() => ({}))).error || t("files.not_opened"), true);
     });
-    a.append(reveal);
+    rare.push(reveal);
   }
   if (f && onMac) {
     const vs = el("a", "btn quiet", "VS Code");
     vs.href = "vscode://file" + f.path + (S.line ? `:${S.line}` : "");  // and in VS Code, at the same line
-    a.append(vs);
+    rare.push(vs);
   }
   const hub = el("a", "btn quiet to-hub", t("files.hub"));   // a phone's folder has Back (and the app, its sheet) for it: files.css
   hub.href = `${location.protocol}//${location.hostname}:${document.documentElement.dataset.hubPort}/`;  // set by the server
-  a.append(hub);
-  if (f) {  // close the file: go to its folder (and Esc)
-    const x = el("a", "btn quiet icon-only close");
-    x.href = href(S.root, parentOf(f.rel));
+  if (f) a.append(...more([...rare, hub], [f.path, facts(f), commentable(f) && t("files.select_to_comment")]));
+  else a.append(hub);
+  if (f || S.missing) {  // close the file: go to its folder (and Esc)
+    const x = el("a", "btn quiet icon-only close" + (f ? "" : " only-phone"));   // no file there: a wide window has the folder beside it
+    x.href = href(S.root, parentOf(S.path));
     x.title = x.ariaLabel = t("files.close_file");
-    x.append(icon("close"));
+    const back = icon("back");
+    back.classList.add("back");   // the phone app: "‹" first in the row, its sheet has a cross of its own right above, Android has an arrow there (files.css)
+    x.append(icon("close"), back);
     a.append(x);
   }
   if (S.chrome) embedTell();
@@ -453,9 +458,11 @@ function specBar(f) {
 function meta(f) {
   const m = el("div", "meta");
   if (S.chrome) return m;   // path, size and date are in the hub page's menu; here only the comment hint
-  m.append(el("span", "path", f.path), `, ${size(f.size)}, ${new Date(f.mtime * 1000).toLocaleString(locale)}`);
+  m.append(el("span", "path", f.path), `, ${facts(f)}`);
   return m;
 }
+const facts = (f) => `${size(f.size)}, ${new Date(f.mtime * 1000).toLocaleString(locale)}`;
+const commentable = (f) => f.text != null && !S.editing && !(kindOf(f.rel) === "html" && viewOf(f) === "page");
 
 async function saveFile() {
   const f = S.file;
@@ -497,6 +504,7 @@ async function route() {
   S.path = path;
   S.line = line;
   S.file = null;
+  S.missing = false;
   crumbs();
   // a folder (path above the file, cross, Esc, a link in the document) in the embedded window leaves embed: "file only"
   // hid the folder list, and the folder opened as an empty panel
@@ -507,7 +515,13 @@ async function route() {
   const parent = parentOf(path);
   setTitle(true);   // an unreadable file is named too: the tab says what the address asks for
   await showList(root, parent, path);
-  if (!r.ok) { $("view").replaceChildren(el("p", "hint", r.data.error || t("files.file_missing"))); actions(); return; }
+  if (!r.ok) {   // a phone shows the window with the reason and the way back, not the folder without a word
+    S.missing = true;
+    $("app").dataset.view = "file";
+    $("view").replaceChildren(el("p", "hint", r.data.error || t("files.file_missing")));
+    actions();
+    return;
+  }
   S.file = r.data;
   $("app").dataset.view = "file";
   renderFile();
@@ -560,6 +574,7 @@ setInterval(async () => {
     S.file = n.data;
     frame.src = renderUrl(S.root, n.data.rel, n.data.mtime);
     $("view").querySelector(".meta")?.replaceWith(meta(n.data));
+    actions();   // the size and the date under a phone's "…"
     banner(t("files.page_updated"));
     return;
   }

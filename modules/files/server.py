@@ -32,7 +32,7 @@ from core.coretext import T  # noqa: E402
 from core.reducer import NAME  # noqa: E402
 from core.daemon import default_state_dir  # noqa: E402
 from hosts import worktree  # noqa: E402
-from modules.files import imgthumb, paths  # noqa: E402
+from modules.files import imgthumb, lost, paths  # noqa: E402
 from modules.tailnet import access  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1322,7 +1322,7 @@ class Files:
                         kept = attach.inside(files.state_dir, q["alt"])
                         hit = files.locate(kept, self.local()) if kept else None
                     if not hit:
-                        return self.send(404, say(self.lang, "files.open_not_found"), "text/plain; charset=utf-8")
+                        return self.send(404, *lost.answer(STATIC, self.headers, self.lang(), web_port(), q.get("path", ""), q.get("embed") == "1"))
                     # to a line; which session it was opened from: file comments go to it
                     extra = [f"line={q['line']}"] if q.get("line", "").isdigit() else []
                     if NAME.fullmatch(q.get("session", "")):

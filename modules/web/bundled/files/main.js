@@ -288,7 +288,7 @@ function grid() {
 export default function register(h) {
   hub = h;   // its styles come with the manifest ("css"): on the page before the first draw
   hub.addView({
-    id: "files", title: hub.t("web.library.title"), subtitle: hub.t("web.library.hint"), icon: "dir",
+    id: "files", title: hub.t("web.library.title"), subtitle: hub.t("web.library.hint"), icon: "dir", ownBack: true,
     search: { placeholder: hub.t("web.library.search"), query(text) { setQ("q", text.trim()); } },
     render(r) {
       if (root !== r) {

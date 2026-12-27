@@ -29,6 +29,16 @@ function money(v, unit, word) {
   const d = v >= 10 ? 1 : 2;
   return `$${v.toLocaleString(hub.locale, { minimumFractionDigits: d, maximumFractionDigits: d })}`;
 }
+// a day's sum over its bar in two forms, as the day's name under it: whole, and short for a phone, where seven columns leave
+// no room for "$31,840" ("$32K") or "305.6M" ("306M"); the styles choose (usage.css)
+function daySum(v, unit) {
+  const box = el("span", "us-col-v"), tokens = unit === "tokens", n = v / (tokens ? 1e6 : 1e3);
+  if (!v) return box;
+  if (n < (tokens ? 10 : 1)) { box.textContent = money(v, unit); return box; }   // short as it is
+  const few = n.toLocaleString(hub.locale, { maximumFractionDigits: n < 9.95 ? 1 : 0 });
+  box.append(el("span", "us-col-sum", money(v, unit)), el("span", "us-col-k", tokens ? `${few}M` : `$${few}K`));
+  return box;
+}
 const pct = (v) => `${Math.round(v * 100)}%`;
 // a window's name: Claude's and Codex's 5 h and week by name; another Codex window (codex_<N>m) by its length — the
 // words of the limits line (static/js/limits.js codexWin)
@@ -164,7 +174,7 @@ function daysChart(v, key) {
     b.title = `${d.day}: ${money(d.total, unit, true)}`;
     b.setAttribute("aria-label", `${dayName(d.day, i, days.length)}: ${money(d.total, unit, true)}`);
     if (period[key] === `day:${d.day}` || (period[key] === "today" && i === days.length - 1)) b.classList.add("on");
-    const val = el("span", "us-col-v", d.total ? money(d.total, unit) : "");
+    const val = daySum(d.total, unit);
     const track = el("span", "us-col-track");
     const f = el("span", "us-col-fill");
     f.style.height = `${Math.max(d.total ? 3 : 0, (d.total / max) * 100)}%`;

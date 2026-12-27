@@ -42,8 +42,10 @@
 .us-col-day { font-size: var(--text-xs); color: var(--muted-foreground); white-space: nowrap; }
 /* seven day names do not fit across a narrow chart (a phone, at every text size: the width is in em): the weekday alone there */
 .us-days { container-type: inline-size; }
-.us-col-wd, .us-col-nw { display: none; }
+.us-col-wd, .us-col-nw, .us-col-k { display: none; }
 @container (max-width: 36em) {
+  .us-col-sum { display: none; }
+  .us-col-k { display: inline; }
   .us-col-name { display: none; }
   .us-col-wd { display: inline; }
   /* a short weekday wider than its column (Arabic, a large text size): the narrow one in the whole row (main.js fitDays) */
@@ -85,9 +87,30 @@
   -webkit-box-orient: vertical; overflow: hidden; }
 
 @media (max-width: 560px) {
-  .us-row { grid-template-columns: minmax(0, 1fr) 3.5ch 7ch; }
+  .us-row { grid-template-columns: minmax(0, 1fr) 4ch 8ch; }
   .us-row > .us-rbar, .us-row > span:nth-child(2):empty { display: none; }
   .us-cols { height: 130px; gap: 2px; }
+}
+/* a phone: one column no wider than the screen (a grid's own column grew to its longest unbroken line — the row of periods,
+   an address in a turn's text — and the shares, the sums and the percents stood past the edge); names whole, in as many
+   lines as they take; every button and link a finger's 44 */
+@media (max-width: 760px) {
+  .us { grid-template-columns: minmax(0, 1fr); }
+  .us > *, .us-win > *, .us-turn > * { min-width: 0; }
+  html.in-app .us-title { display: none; }   /* the page's header over the view says it (js/viewhead.js) */
+  .us-wins { grid-template-columns: minmax(0, 1fr); }
+  .us-win-lines, .us-turn-text, .us-stop, .us-note { overflow-wrap: anywhere; }
+  .us-col { padding-inline: 0; }
+  .us-tabs { width: 100%; }
+  .us-tab { flex: 1 1 auto; min-height: 44px; font-size: var(--text-sm); }
+  .us-row { min-height: 44px; padding-block: 0; gap: var(--space-2); }
+  .us-name { display: flex; align-items: center; min-height: 44px; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  .us-kids { display: flex; align-items: center; min-height: 44px; margin-top: -8px; padding-inline-end: var(--space-3); font-size: var(--text-sm); }
+  .us-turn { padding-block: 0 var(--space-3); }
+  /* who and how much on the first line, when and how long under them */
+  .us-turn-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: center; }
+  .us-turn-meta .us-usd { grid-area: 1 / 2; }
+  .us-turn-meta .us-muted { grid-column: 1 / -1; margin-top: -8px; }
 }
 /* a hub with Claude and Codex (experiment): the heading of the Codex block, above the section headings of the block */
 .us-codex-h { margin-top: var(--space-4); font-size: var(--text-md); }

@@ -34,6 +34,11 @@ attaches to each session's next message only what it has not seen yet; the page 
 - Clean, dark: the eye that shows and hides what you type into a hidden field of a secret is drawn again. The button was
   there and worked, but it was empty: its two icons had no file for the dark look. The light look is as before. Reload
   the page, no restart needed — thanks: @visualpharm (PR #290)
+- In the phone app every page of the ☰ menu has a button back. "Usage", "Flow" and the pages of plugins had none: you could
+  leave them only by a swipe from the edge. Now "‹" with the page's title stands on top and leads where you came from; a
+  plugin's author has nothing to change. "Usage" fits a phone: the percents of the limits and the sums of sessions stood
+  past the right edge, long names were cut. The app itself needs no update, a computer looks as before. Needs
+  `hub restart web`
 
 ### For sessions
 - `hub session wake <name> --about` takes `mN` (the message that carried the task, or the owner's message it is for) as

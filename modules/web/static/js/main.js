@@ -24,7 +24,7 @@ import { again, standIn } from "./keptturns.js";
 import { ahead, collect, hasRows } from "./ahead.js";
 import { endHold, newest, stillHeld } from "./newhold.js";
 import { boardChoices, boardFrame, boardOpen, boardSwitch, markOpen } from "./boards.js";
-import { extView, extToolbar, extHide, extHold, extLoading, focusSearch, loadExtensions, registerBuiltIn, routeOf, sessionActions, slotNodes, viewBack } from "./ext.js";
+import { extView, extHead, extToolbar, extHide, extHold, extLoading, focusSearch, loadExtensions, registerBuiltIn, routeOf, sessionActions, slotNodes, viewBack } from "./ext.js";
 import { applySavedTheme, reconcileSavedTheme, themeFromLink } from "./themes.js";
 import { applySavedTextScale } from "./textscale.js";
 import { updatesView } from "./updates.js";
@@ -1391,7 +1391,7 @@ function renderMain0() {
     $("app").dataset.view = "session";
     const root = extView(S.selected.slice(3));
     if (!root || main.dataset.for !== S.selected || !main.contains(root))   // the same view — do not rearrange (canvas)
-      placeNodes(main, [...pinned(), $("banner"), main.querySelector(".drop"), root || (extLoading() ? empty(t("web.main.loading"), "")
+      placeNodes(main, [...pinned(), $("banner"), main.querySelector(".drop"), ...extHead(S.selected.slice(3)), root || (extLoading() ? empty(t("web.main.loading"), "")
         : empty(t("web.main.no_view"), t("web.main.no_view_hint", { settings: t("web.settings.tab.general"), plugins: t("web.settings.tab.plugins") })))]);
     main.dataset.for = S.selected;
     return;

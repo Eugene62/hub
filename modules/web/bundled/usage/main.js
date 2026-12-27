@@ -4,7 +4,10 @@
 // ☰ menu next to "Flow" (#/x/usage); the server is queried only while the view is drawn, at most once a minute.
 // A hub with Codex sessions (experiment): Codex gives tokens, not dollars — a hub with both gets a second block, "other",
 // of the same form in the other unit; a hub only on Codex — the whole page in tokens (unit).
+import { phonePage } from "./phone.js";   // the layout of a narrow screen
+
 let hub = null;
+const narrow = matchMedia("(max-width: 760px)");
 const el = (...a) => hub.el(...a);
 const POLL_MS = 60000;
 const WIN = () => ({ five_hour: hub.t("web.usage.win_five_hour"), seven_day: hub.t("web.usage.win_week"),
@@ -219,11 +222,9 @@ function nameLink(name, label) {
   return el("span", "us-name", hub.t("web.usage.module", { name: name.slice(MOD.length) }));
 }
 
-function sessionsTable(v, key) {
-  const unit = v.unit, p = period[key];
-  const wrap = el("section", "us-sess");
-  const head = el("div", "us-sess-head");
-  head.append(el("h3", "us-h", hub.t("web.usage.sessions")));
+// the choice of the period: today, 7 days, a window of the block, a day pressed in the chart
+function periods(v, key) {
+  const p = period[key];
   const tabs = el("div", "us-tabs");
   tabs.setAttribute("role", "tablist");
   const have = new Set(["today", "days", ...v.windows.map((w) => w.name)]);
@@ -247,10 +248,13 @@ function sessionsTable(v, key) {
     t.setAttribute("aria-selected", "true");
     tabs.append(t);
   }
-  head.append(tabs);
-  wrap.append(head);
+  return tabs;
+}
+
+// the sessions of the period with their executors under them, the biggest first, and the sum
+function groupsOf(v, key) {
   const groups = new Map();
-  for (const [name, n] of Object.entries(spentBy(v, p))) {
+  for (const [name, n] of Object.entries(spentBy(v, period[key]))) {
     const r = rootOf(name);
     const g = groups.get(r) || { name: r, total: 0, own: 0, kids: [] };
     g.total += n;
@@ -258,7 +262,21 @@ function sessionsTable(v, key) {
     groups.set(r, g);
   }
   const list = [...groups.values()].sort((a, b) => b.total - a.total);
-  const sum = list.reduce((s, g) => s + g.total, 0);
+  return { list, sum: list.reduce((s, g) => s + g.total, 0) };
+}
+
+// calls without a price (timed out) are not zero: shown as a count, for 7 days
+function unpriced(key) {
+  const calls = Object.entries(data.unpriced || {}).filter(([k]) => k.startsWith(MOD));
+  return calls.length && key === "main" ? [el("p", "us-note us-unpriced", hub.t("web.usage.unpriced", {
+    list: calls.map(([k, n]) => `${k.slice(MOD.length)} — ${n}`).join(", ") }))] : [];
+}
+
+function sessionsTable(v, key) {
+  const unit = v.unit, wrap = el("section", "us-sess"), head = el("div", "us-sess-head");
+  head.append(el("h3", "us-h", hub.t("web.usage.sessions")), periods(v, key));
+  wrap.append(head);
+  const { list, sum } = groupsOf(v, key);
   if (!list.length) {
     wrap.append(el("p", "us-empty", hub.t("web.usage.no_spend")));
     return wrap;
@@ -295,12 +313,14 @@ function sessionsTable(v, key) {
     }
   }
   wrap.append(table, el("div", "us-total", hub.t("web.usage.total", { sum: money(sum, unit, true) })));
-  const unpriced = Object.entries(data.unpriced || {}).filter(([k]) => k.startsWith(MOD));
-  if (unpriced.length && key === "main") {   // calls without a price (timed out) are not zero: shown as a count, for 7 days
-    wrap.append(el("p", "us-note us-unpriced", hub.t("web.usage.unpriced", {
-      list: unpriced.map(([k, n]) => `${k.slice(MOD.length)} — ${n}`).join(", ") })));
-  }
+  wrap.append(...unpriced(key));
   return wrap;
+}
+
+// the first line of a turn's answer, without the marks of its Markdown
+function gist(t) {
+  const text = (t.text || "").split("\n").find((s) => s.trim()) || hub.t("web.usage.no_text");
+  return text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`#>]/g, "");
 }
 
 // notable items — the most expensive turns of the last 7 days: who, when, what was done
@@ -316,8 +336,7 @@ function topTurns(v) {
     const meta = el("div", "us-turn-meta");
     const mins = t.ms ? Math.max(1, Math.round(t.ms / 60000)) : null;
     meta.append(a, el("span", "us-muted", when(t.ts) + (mins ? `, ${hub.t("web.usage.minutes", { mins })}` : "")), el("span", "us-usd", money(t.usd, v.unit)));
-    const text = (t.text || "").split("\n").find((s) => s.trim()) || hub.t("web.usage.no_text");
-    li.append(meta, el("div", "us-turn-text", text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`#>]/g, "")));
+    li.append(meta, el("div", "us-turn-text", gist(t)));
     list.append(li);
   }
   wrap.append(list);
@@ -351,11 +370,16 @@ function paint() {
   // a hub with Claude and Codex: each its own block under its heading — dollars and tokens never go into one sum
   const title = (v) => el("h2", "us-h us-codex-h", hub.t(v.unit === "tokens" ? "web.usage.cx_f_codex_title"
     : "web.usage.cx_f_claude_title"));
-  if (data.other) page.append(title(data));
-  block(page, data, "main");
-  if (data.other) {
-    page.append(title(data.other));
-    block(page, data.other, "other");
+  if (narrow.matches) {
+    page.classList.add("us-phone");
+    phonePage(page, data, { hub, el, money, pct, winName, when, daysChart, periods, groups: groupsOf, unpriced, nameLink, gist, open, repaint: paint });
+  } else {
+    if (data.other) page.append(title(data));
+    block(page, data, "main");
+    if (data.other) {
+      page.append(title(data.other));
+      block(page, data.other, "other");
+    }
   }
   for (const v of [data, data.other].filter(Boolean)) {
     page.append(el("p", "us-note", hub.t(v.unit === "tokens" ? "web.usage.cx_f_note_tokens" : "web.usage.note")));
@@ -367,6 +391,7 @@ function paint() {
 export default function register(h) {
   hub = h;
   hub.addStyle("usage.css");
+  narrow.addEventListener("change", () => paint());   // a foldable opened, a window made narrow: the other layout
   hub.addView({
     id: "usage", title: hub.t("web.usage.title"), subtitle: hub.t("web.usage.hint"), icon: "usage",
     render(root) {

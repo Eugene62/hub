@@ -76,6 +76,18 @@ class PhoneExits(E.PageInChrome):
                     self.fits(got[8]["eval"], got)
                     self.assertEqual(got[9]["eval"], 0 if own else 1, got)
 
+    def test_the_header_follows_a_view_registered_again(self):
+        """A plugin changes its open view by registering it again: the header says the new title at once, and goes when the
+        view now draws a back of its own (and comes back when it does not)."""
+        add = lambda more: {"eval": "import('/static/js/ext.js').then((m) => m.registerBuiltIn('core:clean', '/static/clean/', (hub) => hub.addView("
+                                    "{ id: 'inbox', render(r) { r.textContent = 'letters'; }, %s }))), 1" % more}
+        head = lambda want: {"until": f"(document.querySelector('main > .view-head h2')?.textContent ?? null) === {json.dumps(want)}", "ms": 4000}
+        got = self.page_until(*self.phone(), self.go("#/s/maps"), {"until": "!!document.querySelector('main .composer')", "ms": 9000}, add("title: 'Inbox'"),
+                              {"eval": "location.hash = '#/x/inbox', 1"}, head("Inbox"), add("title: 'Inbox: work'"), head("Inbox: work"),
+                              add("title: 'Inbox', ownBack: true"), head(None), add("title: 'Inbox'"), head("Inbox"),
+                              {"eval": "document.querySelector('main > .ext-view').textContent"})
+        self.assertEqual(got[-1]["eval"], "letters")
+
     def test_a_browser_and_a_wide_window_get_no_header_over_a_view(self):
         browser = {**self.go("#/x/usage"), "init": ""}
         for size, go in (([390, 844], browser), ([1300, 900], browser), ([1000, 800], self.go("#/x/usage"))):
@@ -85,22 +97,87 @@ class PhoneExits(E.PageInChrome):
                                       {"eval": "[!!document.querySelector('main > .view-head')?.getClientRects().length, !!document.querySelector('.us-title').getClientRects().length]"})
                 self.assertEqual(got[-1]["eval"], [False, True], got)
 
-    def test_usage_is_one_column_no_wider_than_the_phone(self):
+    def test_usage_on_a_phone_shows_every_limit_and_the_days_on_the_first_screen(self):
         """One unbroken line (the row of periods, an address in a turn) stretched the whole page past the edge: the percent of
-        a limit and the sums of sessions were off the screen."""
+        a limit and the sums of sessions were off the screen. Now a layout of its own: all the limits and the chart fit the
+        first screen, eight sessions until "Show all", a row leads to its session, the periods are one line."""
         fake = ("{ const f = window.fetch; window.fetch = (u, ...a) => String(u).endsWith('/api/usage') ? Promise.resolve(new Response("
                 + json.dumps(json.dumps(usage_data())) + ")) : f(u, ...a); }")
-        look = """JSON.stringify((() => { const v = document.querySelector('.ext-view'), all = [...v.querySelectorAll('*')].filter((n) => n.getClientRects().length);
-          const past = all.filter((n) => n.getBoundingClientRect().right > innerWidth + 0.5).map((n) => n.className);
-          const cut = all.filter((n) => n.matches('.us-name, .us-usd, .us-col-v, .us-win-pct, .us-tab') && n.scrollWidth > n.clientWidth + 1).map((n) => n.className);
-          const small = all.filter((n) => n.matches('button, a') && n.getBoundingClientRect().height < 43.5).map((n) => n.className);
-          return [v.scrollWidth - v.clientWidth, past, cut, small]; })())"""
+        look = """JSON.stringify((() => { const v = document.querySelector('.ext-view'), seen = (n) => n.getClientRects().length, all = [...v.querySelectorAll('*')].filter(seen);
+          const past = all.filter((n) => !n.closest('.us-tabs') && n.getBoundingClientRect().right > innerWidth + 0.5).map((n) => n.className);
+          const cut = all.filter((n) => n.matches('.us-usd, .us-share, .us-col-v, .us-lim-p, .us-lim-n') && n.scrollWidth > n.clientWidth + 1).map((n) => n.className);
+          const lims = [...v.querySelectorAll('.us-lim')], days = v.querySelector('.us-days').getBoundingClientRect(), tabs = v.querySelector('.us-tabs').getBoundingClientRect();
+          return { wide: v.scrollWidth - v.clientWidth, past, cut, lims: lims.length, over: lims.filter((n) => n.getBoundingClientRect().bottom > days.top).length,
+            days: days.bottom <= innerHeight - 34, tabs: tabs.height < 60, rows: v.querySelector('.us-sess').querySelectorAll('.us-prow').length }; })())"""
         for theme in ("core:clean", "core:classic"):
             for width in (390, 360):
                 with self.subTest(theme=theme, width=width):
                     got = self.page_until(*self.phone(width), self.go("#/x/usage", theme, fake),
-                                          {"until": "document.querySelectorAll('.us-turn').length === 8", "ms": 9000}, {"eval": look})
-                    self.assertEqual(json.loads(got[-1]["eval"]), [0, [], [], []], got)
+                                          {"until": "document.querySelectorAll('.us-pturn').length === 8", "ms": 9000}, {"eval": look},
+                                          {"eval": "document.querySelector('.us-all').click(), document.querySelector('.us-sess').querySelectorAll('.us-prow').length"},
+                                          {"eval": "document.querySelector('.us-kids').click(), document.querySelectorAll('.us-psub').length"},
+                                          {"eval": "document.querySelector('.us-prow').scrollIntoView({ block: 'center' }), 1"}, {"sleep": 100},
+                                          {"tap": ".us-prow", "left": 300}, {"until": "location.hash === '#/s/maps-0'", "ms": 4000})
+                    self.assertEqual(json.loads(got[6]["eval"]), {"wide": 0, "past": [], "cut": [], "lims": 6, "over": 0, "days": True, "tabs": True, "rows": 8}, got)
+                    self.assertEqual([got[7]["eval"], got[8]["eval"]], [23, 2], got)   # one of the 24 is an executor of another; opened — the session itself and it
+
+    def files(self):
+        """A picture and a video a session sent, and a card about them: its "Files" name both."""
+        import os
+        import shutil
+        from tests.test_files_e2e import CLIP, png
+        folder = os.path.join(self.state, "attachments", "a1")
+        os.makedirs(folder)
+        png(os.path.join(folder, "after.png"), 300, 200)
+        shutil.copy(CLIP, os.path.join(folder, "demo.webm"))
+        by = {"channel": "session", "owner": False, "sender": "maps"}
+        m = self.j.append("message.received", None, {"to": "maps", "text": "show it", **self.OWNER})
+        self.ev("turn.started", "maps", marker=f"m{m['seq']}")
+        for name in ("after.png", "demo.webm"):
+            self.ev("owner.file", None, path=os.path.join(folder, name), caption=None, **by)
+        self.ev("permission.requested", "maps", request_id="r1", tool="AskUserQuestion", interactive=True, input={"questions": [
+            {"question": "Which one?", "multiSelect": False, "options": [{"label": "One", "description": "a"}, {"label": "Two", "description": "b"}]}]})
+        self.settle()
+
+    def test_a_file_from_a_cards_list_opens_over_the_chat_not_in_its_place(self):
+        """A picture's and a video's link went to the page's own address of the file: the app loaded the bare file in place of
+        the hub, with nothing to press. Both open in the page's viewer; its link takes the file itself."""
+        self.files()
+        opened = "[!!document.querySelector('.lightbox:not([hidden])'), !!document.querySelector('.lb-media video'), document.querySelector('a.lb-open')?.hasAttribute('download'), location.pathname]"
+        for name, video in (("after.png", False), ("demo.webm", True)):
+            with self.subTest(name):
+                got = self.page_until(*self.phone(), self.go("#/s/maps"), {"until": "document.querySelectorAll('.card .ask-results li a').length === 2", "ms": 9000},
+                                      {"eval": f"[...document.querySelectorAll('.card .ask-results li a')].find((a) => a.textContent === '{name}').click(), {opened}"},
+                                      self.box(".lb-close"), {"tap": ".lb-close"}, {"until": "document.querySelector('.lightbox').hidden && !document.querySelector('.lb-media video')", "ms": 3000},
+                                      {"eval": "location.hash"})
+                self.assertEqual(got[6]["eval"], [True, video, True, "/"], got)
+                self.fits(got[7]["eval"], got)
+                self.assertEqual(got[-1]["eval"], "#/s/maps", got)
+
+    def test_what_opens_over_the_page_is_closed_by_a_button_in_sight(self):
+        """The viewer of the "Files" view and a secret's window had their cross under the notch; "Away" with many deputies was
+        taller than the screen, its "Cancel" a scroll away."""
+        self.files()
+        tall = "(() => { const d = document.querySelector('.away-dlg form'), p = document.createElement('div'); p.style.height = '1500px'; d.insertBefore(p, d.querySelector('.btns')); return 1; })()"
+        cases = (("#/x/files", [{"until": "!!document.querySelector('.flib-grid img')", "ms": 9000}, {"eval": "document.querySelector('.flib-grid img').click(), 1"}], ".flib-vx", "!document.getElementById('flib-viewer')"),
+                 ("#/settings/secrets", [{"until": "!!document.querySelector('.sec-add')", "ms": 9000}, {"eval": "document.querySelector('.sec-add').click(), 1"}], ".sec-dlg-close", "!document.querySelector('dialog[open]')"),
+                 ("#/sessions", [{"eval": "document.querySelector('.away-nav').click(), 1"}, {"eval": tall}], ".away-dlg .btns .btn", "!document.querySelector('dialog[open]')"))
+        for look in ("core:clean", "core:classic"):
+            for where, steps, button, gone in cases:
+                with self.subTest(look=look, button=button):
+                    got = self.page_until(*self.phone(), self.go(where, look), {"until": "document.documentElement.dataset.hubState === 'ok'", "ms": 9000}, *steps,
+                                          {"until": f"!!document.querySelector('{button}')?.getClientRects().length", "ms": 4000}, {"sleep": 500}, self.box(button), {"tap": button}, {"until": gone, "ms": 3000})
+                    self.fits(got[-3]["eval"], got)
+
+    def test_a_views_own_heading_is_not_said_twice_and_small_buttons_take_a_finger(self):
+        add = ("import('/static/js/ext.js').then((m) => m.registerBuiltIn('core:clean', '/static/clean/', (hub) => hub.addView({ id: 'inbox', title: 'Inbox',"
+               " render(r) { r.innerHTML = '<h1>Inbox</h1><p>letters</p><h2>Today</h2><button class=\"btn small\">Reply</button>'; } }))), 1")
+        got = self.page_until(*self.phone(), self.go("#/s/maps"), {"until": "!!document.querySelector('main .composer')", "ms": 9000}, {"eval": add},
+                              {"eval": "location.hash = '#/x/inbox', 1"}, {"until": f"!!document.querySelector('main > .view-head') && {STILL}", "ms": 4000}, {"sleep": 200},
+                              {"eval": "[...document.querySelectorAll('.ext-view :is(h1, h2)')].filter((h) => h.getClientRects().length).map((h) => h.textContent)"},
+                              self.box(".ext-view .btn.small"))
+        self.assertEqual(got[-2]["eval"], ["Today"], got)
+        self.fits({**got[-1]["eval"], "w": 44}, got)
 
 
 def load_tests(loader, standard, pattern):

@@ -1,0 +1,23 @@
+/* What every screen of the page needs on a phone in the hub's app (html.in-app, first-paint.js), in one place: a finger's
+   target for small buttons, the safe area for what opens over the page, the buttons of a dialog always in sight. A browser
+   and a wide window have none of it. The last sheet of the page: after the themes. */
+@media (max-width: 760px) {
+  /* a finger's 44 px around a button drawn smaller: the look stays, a tap beside it counts. :where() — a button that already
+     has a place, a knob or an arrow of its own there keeps it (their rules win; those with a drawn ::after are left out) */
+  :where(html.in-app :is(.btn, .tl-x, .sched-pick-x, .askbox-btn, .askbox-pick, .flib-ib, .linkbtn, .us-kids):not(.menu-btn, .module-toggle, .round, .clean-now,
+    .strip-fyi-send, .bus-head > *, .plugin-actions > *, .head.two-rows > *)) { position: relative; }
+  :where(html.in-app :is(.btn, .tl-x, .sched-pick-x, .askbox-btn, .askbox-pick, .flib-ib, .linkbtn, .us-kids):not(.menu-btn, .module-toggle, .round, .clean-now,
+    .strip-fyi-send, .bus-head > *, .plugin-actions > *, .head.two-rows > *))::after { content: ""; position: absolute; inset-block: min(0px, calc((100% - 44px) / 2)); inset-inline: min(0px, calc((100% - 44px) / 2)); }
+
+  /* a dialog no taller than what the notch and the home bar leave, its buttons pinned at its bottom: with a long list in it
+     ("Away" with many deputies) "Cancel" stood a screen below */
+  html.in-app dialog[open]:not(.sec-dlg, .askbox) { max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    margin-block: auto; padding-bottom: 0; }
+  html.in-app dialog:not(.sec-dlg, .askbox) form > .btns { position: sticky; bottom: 0; z-index: 1; margin-inline: -4px; padding: 12px 4px 20px; background: inherit; }
+  html.in-app dialog:not(.sec-dlg, .askbox) form { background: var(--card); }
+  html.in-app dialog:not(.sec-dlg, .askbox) form > .btns > .btn { min-height: 44px; padding-inline: 16px; }
+
+  /* the window of a secret takes the whole screen: its head stands under the notch, its foot over the home bar */
+  html.in-app .sec-dlg-head { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
+  html.in-app .sec-dlg-foot .btn { min-height: 44px; padding-inline: 16px; }
+}

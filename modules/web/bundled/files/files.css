@@ -155,4 +155,9 @@
   .flib-viewer { padding: 64px 0 88px; }
   .flib-vmedia { border-radius: 0; }
   .flib-vbtn { width: 44px; height: 44px; }
+  /* the app's window reaches the screen's edges: the buttons under the notch, the name over the home bar */
+  html.in-app .flib-viewer { padding: calc(64px + env(safe-area-inset-top, 0px)) 0 calc(72px + env(safe-area-inset-bottom, 0px)); }
+  html.in-app :is(.flib-vx, .flib-vtab) { top: calc(8px + env(safe-area-inset-top, 0px)); }
+  html.in-app .flib-vtab { inset-inline-end: 72px; }
+  html.in-app .flib-vbar { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
 }

@@ -621,6 +621,7 @@ main > .head.view-head { display: none; }
   html.in-app main > .head.view-head > .btn.back { flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; }
   main > .head.view-head > h2 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   main > .view-head + .ext-view { grid-row: 4 / 6; }
+  main > .view-head + .ext-view .view-said { display: none; }
   html[data-hub-fold="tabletop"] .app > main > .view-head + .ext-view { grid-row: 4 / 5; }
   html.in-app main > .ext-view:not(.full) { padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); }
 }

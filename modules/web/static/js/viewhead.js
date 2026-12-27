@@ -7,6 +7,24 @@ import { el } from "./dom.js";
 import { t } from "./i18n.js";
 import { goBack } from "./swipeback.js";   // the phone app: "back" moves the screen away
 
+// a heading at the top of the view that says the title again is hidden while the header says it (a plugin draws it for a computer,
+// and draws it anew on every event: the view is watched)
+const NEAR = 120;   // px from the top of the view
+function once(root, name) {
+  for (const h of root.querySelectorAll("h1, h2, h3")) {
+    const same = h.textContent.trim() === name && (h.classList.contains("view-said") || h.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop < NEAR);
+    if (h.classList.contains("view-said") !== same) h.classList.toggle("view-said", same);
+  }
+}
+let watched = null, watch = null;
+function sayOnce(root, name) {
+  if (watched !== root) { watch?.disconnect(); watch = null; watched = root; }
+  if (!root) return;
+  watch ??= new MutationObserver(() => once(root, title.textContent));
+  watch.observe(root, { childList: true, subtree: true });
+  queueMicrotask(() => once(root, name));
+}
+
 let head = null, title = null, leadsTo = () => "#/sessions";
 
 // v — the open view, or none ("No view", a plugin still on its way: they need a way out too); to() — where "back" leads
@@ -23,5 +41,6 @@ export function viewHead(v, to) {
   }
   const name = v ? v.title || v.id : "";
   if (title.textContent !== name) title.textContent = name;
+  sayOnce(v?.root, name);
   return [head];
 }

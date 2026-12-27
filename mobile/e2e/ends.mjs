@@ -10,7 +10,7 @@ import { test } from "node:test";
 const PKG = "com.icons8.hub.mobile";
 const SHEET = /content-desc="Back to the hub"/;   // Files' layer over the page
 
-export function endsTests({ skip, nothingKept, core, cdp, until, screen, adb, stand, targets, tell, ask, mark, shownPage, opensAt, drawn, left }) {
+export function endsTests({ skip, nothingKept, core, cdp, until, screen, adb, stand, targets, tell, ask, mark, shownPage, opensAt, drawn, left, route }) {
   const pid = () => adb("shell", "pidof", PKG).trim();
   const py = (code, ...args) => execFileSync("python3", ["-c", `import sys; sys.path.insert(0, sys.argv[1])\n${code}`, core, ...args], { cwd: core, encoding: "utf8" }).trim();
 
@@ -71,6 +71,45 @@ export function endsTests({ skip, nothingKept, core, cdp, until, screen, adb, st
       }
     },
 
+    /** The same with the app started by a link to another chat and left for the home screen: nothing opens while nobody is
+     *  there, and on the return the hub is at the chat it was left at, not at the link's. */
+    async shellAway() {
+      const link = (to) => adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", `'icons8-hub://open?hub=${route}&to=${to}'`);
+      const lists = async () => (await targets()).filter((x) => x.url.includes("localhost")).map((x) => x.id);
+      // the list's process ends with the app in the background: nothing is made anew until `back` brings the app to the front
+      const away = async (was, back, place) => {
+        const dead = await lists();
+        adb("shell", "input", "keyevent", "KEYCODE_HOME");
+        await new Promise((r) => setTimeout(r, 2000));
+        await tell("localhost", "Page.crash");
+        await new Promise((r) => setTimeout(r, 5000));
+        assert.equal(pid(), was, "the same app");
+        assert.ok((await lists()).every((x) => dead.includes(x)), "the list is made anew only on the return");
+        back();
+        await until("the list made anew", async () => (await lists()).some((x) => !dead.includes(x)), 20000);
+        await until("its state", async () => drawn(await opensAt(place)), 40000);
+        assert.equal(pid(), was, "the same app");
+      };
+      try {
+        await atPier();
+        await new Promise((r) => setTimeout(r, 6000));   // what the pages write reaches the disk
+        adb("shell", "am", "force-stop", PKG);
+        link("s/maps-81");
+        const was = await until("the app's process", pid);
+        try { adb("forward", "--remove", `tcp:${stand().devtools}`); } catch { /* none */ }
+        adb("forward", `tcp:${stand().devtools}`, `localabstract:webview_devtools_remote_${was}`);
+        await opensAt("#/s/maps-81");
+        await ask(500, "s/pier");
+        await opensAt("#/s/pier");
+        await new Promise((r) => setTimeout(r, 3000));
+        await away(was, () => adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"), "#/s/pier");
+        await new Promise((r) => setTimeout(r, 31000));   // twice in half a minute the app would end (MainActivity.ANEW_EVERY)
+        await away(was, () => link("s/maps-82"), "#/s/maps-82");   // a push's tap brings it to the front
+      } finally {
+        await left();
+      }
+    },
+
     /** A push tapped after the page began to reload itself, its new document not there yet: the new one goes to that chat. */
     async askedBeforeTheDocument() {
       try {
@@ -111,6 +150,7 @@ export function endsTests({ skip, nothingKept, core, cdp, until, screen, adb, st
   add("the page's process ends with Files over it: the app lives on, the hub opens at its chat", steps.filesOpen);
   add("the page's process ends after Files were open: the same", steps.filesClosed);
   add("the process of the list of hubs ends: the app lives on, the hub opens at its chat", steps.shell);
+  add("the same in the background, the app started by a link: made anew on the return, at the chat it was left at", steps.shellAway);
   add("a push tapped before the reloaded page's document came: its chat opens", steps.askedBeforeTheDocument, nothingKept);
   add("a file whose name is not ASCII is downloaded by its name", steps.download);
 }

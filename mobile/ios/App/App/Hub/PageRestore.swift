@@ -118,7 +118,7 @@ final class PageRestore {
             guard LinkPolicy.isPage(webView.url?.absoluteString) else { return }
             cover(window)
             live(gen: backGen)
-            passOn(window)
+            passOn(window, at: .some(webView.url?.fragment.flatMap(HubWindow.chat)))
         }
     }
 
@@ -157,15 +157,33 @@ final class PageRestore {
     // screen is over it (committed)
 
     private var againGen = 0
-    /// The new document is on its way, and the chat asked for meanwhile (a push's tap): the page still there goes to it, but the
-    /// new one comes at the address its load began with.
-    private var awaited = false { didSet { asked = nil } }
+    /// The new document is on its way, and the chat the page still there is at (a push's tap, a press of the person's): the new
+    /// one comes at the address its load began with. (The web view's own address is the coming one meanwhile: the page is asked.)
+    private var awaited = false { didSet { asked = nil; began = nil } }
     private var asked: String?
-    func asks(_ to: String) { if awaited { asked = to } }
-    private func passOn(_ window: HubWindow) {
-        let to = asked
+    private var began: String??   // the chat it was at as the load began (nil inside: another place); nil — not known yet
+    private var askNo = 0
+    func asks(_ to: String) {
+        guard awaited else { return }
+        askNo += 1
+        asked = to
+    }
+    private func whereNow(_ web: WKWebView?) {
+        let mine = askNo, gen = againGen
+        web?.evaluateJavaScript("location.hash") { [weak self] v, _ in
+            guard let self, awaited, gen == againGen, let at = v as? String else { return }
+            let chat = HubWindow.chat(String(at.dropFirst()))
+            if began == nil { began = .some(chat) }
+            if mine == askNo { asked = chat }
+        }
+    }
+    /// Only for a page that comes back where it was (`at`): one that leaves for another address says where it goes itself.
+    private func passOn(_ window: HubWindow, at: String?? = nil) {
+        let to = asked, was = began
         awaited = false
-        if let to { window.go(to) }
+        guard let to else { return }
+        if let was, was == to || at.map({ $0 != was }) ?? false { return }
+        window.go(to)
     }
     private var againNav: WKNavigation?   // held: the document's commit is told by the very same object
 
@@ -182,6 +200,7 @@ final class PageRestore {
     /// background is not the page's.
     private func documentWatch(gen: Int, looks: Int = 0) {
         guard gen == againGen, let window, window.loading.stage == .ready else { return }
+        whereNow(window.web)
         if Double(looks) * 0.5 > PageWait.stateFor {
             NSLog("HubWindow document not in %d s in a window already shown", Int(PageWait.stateFor))
             againGen += 1

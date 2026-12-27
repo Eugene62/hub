@@ -239,8 +239,9 @@ class HubViewPlugin : Plugin() {
         activity?.runOnUiThread { for (e in live.values.toList()) reroute(e) }
     }
 
-    private fun localNet(): LocalNet = net ?: LocalNet(context) { startOver() }   // a new network
-        .also { net = it; it.start() }
+    private fun localNet(): LocalNet = synchronized(ways) {
+        net ?: LocalNet(context) { startOver() }.also { net = it; if (!over) it.start() }   // a new network
+    }
 
     /** back from the background: the network may be another one (the phone left home or came back) */
     override fun handleOnResume() {
@@ -488,7 +489,12 @@ class HubViewPlugin : Plugin() {
                      then: ((Live) -> Unit)? = null): Live? {
         val activity = activity as MainActivity
         var made: Live? = null
-        val build = {
+        val build = build@{
+            if (over) {
+                p?.stop()
+                paths?.let { ways.remove(it) }
+                return@build call.reject("closed", "closed")
+            }
             live[hub.id]?.let { end(it, "replaced") }
             val w = HubWindow(activity, activity.windowHost(::closed, { id -> live[id]?.retry?.invoke() }, ::gone,
                 { id -> hungOnce.add(id) }, { id -> hungOnce.remove(id) }),
@@ -611,10 +617,16 @@ class HubViewPlugin : Plugin() {
         activity?.runOnUiThread { for (id in left) if (live[id] == null) wipe(id, emptyList()) }
     }
 
+    /** The activity is gone: a hub on its way to its window (its keys and proxy are made on a thread) gets none. */
+    @Volatile private var over = false
+
     /** The activity goes (made anew after the shell's process went): its windows and their proxies' ports with it. */
     override fun handleOnDestroy() {
         for (e in live.values.toList()) end(e, "activity")
-        net?.stop()
+        synchronized(ways) {   // with localNet, on another thread
+            over = true
+            net?.stop()
+        }
         super.handleOnDestroy()
     }
 

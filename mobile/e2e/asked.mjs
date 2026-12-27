@@ -261,5 +261,5 @@ export function askedTests({ skip, nothingKept, cdp, until, windowPage, loadingU
   test("the reloaded page's process hangs: the hub opens anew by itself, at its chat, the draft kept",
     { skip, timeout: 240000 }, () => nothingKept(steps.hung));
   test("the page opened anew hangs too: the window says so, with Try again", { skip, timeout: 240000 }, () => nothingKept(steps.hungTwice));
-  endsTests({ skip, nothingKept, core, cdp, until, screen, adb, stand, targets, tell, ask, mark, shownPage, opensAt, drawn, left });
+  endsTests({ skip, nothingKept, core, cdp, until, screen, adb, stand, targets, tell, ask, mark, shownPage, opensAt, drawn, left, route });
 }

@@ -97,7 +97,7 @@ class Picture(unittest.TestCase):
 
     def test_what_is_not_an_id_or_not_a_picture_is_not_served_or_kept(self):
         with mock.patch("core.nethttp.request") as ask:
-            for bad in ("../x", "a/b", "short", "", None, "x" * 40, "aaaa aaaaaaaa", "aaaaaaaaaaaa\n"):
+            for bad in ("../x", "a/b", "aaaaaa/aaaaa", "../aaaaaaaaa", "..aaaaaaaaaa", "aaaaaaaa.png", "aaaaaa\\aaaaa", "short", "", None, "x" * 40, "aaaa aaaaaaaa", "aaaaaaaaaaaa\n"):
                 self.assertIsNone(iconsearch.picture(self.state, bad), repr(bad))
                 self.assertFalse(iconsearch.keep(self.state, bad), repr(bad))
             ask.assert_not_called()
@@ -157,7 +157,8 @@ class Page(unittest.TestCase):
         self.h.j.append("session.iconed", "a", {"icon": "🗺", "channel": "web", "owner": True})
         self.h.settle()
         with mock.patch("core.nethttp.request", return_value=(200, {}, PNG)):
-            self.assertEqual(self.h.req("POST", "/api/session/icon", {"session": "a", "picture": self.PICTURE})[0], 202)
+            # `icon` of the page is for a server from before the update: this one takes the emoji from the state
+            self.assertEqual(self.h.req("POST", "/api/session/icon", {"session": "a", "picture": self.PICTURE, "icon": "🦊"})[0], 202)
         (ev,) = self.h.spooled()
         self.assertEqual((ev["type"], ev["data"]["icon"], ev["data"]["picture"]), ("session.iconed", "🗺", self.PICTURE))
         with mock.patch("core.nethttp.request", side_effect=OSError("down")):
@@ -172,7 +173,7 @@ class Page(unittest.TestCase):
             code, body = self.h.req("POST", "/api/session/icon", {"session": "a", "picture": self.PICTURE})
         self.assertEqual(code, 502)
         self.assertIn("did not load", json.loads(body)["error"])
-        self.assertEqual(self.h.req("POST", "/api/session/icon", {"session": "a", "picture": {"id": "../x"}})[0], 400)
+        self.assertEqual(self.h.req("POST", "/api/session/icon", {"session": "a", "picture": {"id": "../aaaaaaaaa"}})[0], 400)
         self.assertEqual(self.h.spooled(), [])
 
 

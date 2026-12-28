@@ -5,7 +5,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { POPULAR, changed, fill, maskOf } from "../../modules/web/static/clean/dir-icons.js";
 
@@ -183,7 +185,7 @@ const avOf = (who, { cls = [] } = {}) => {
   return node("span", { classList: { contains: (c) => set.has(c), toggle() {}, add() {}, remove() {} }, closest: (q) => (q === ".byline" ? line : null) });
 };
 
-async function scene({ sessions, rows = [], avs = [], directions = ["roadmap"], avatars = true }) {
+async function scene({ sessions, rows = [], avs = [], directions = ["roadmap"], avatars = true, clean = CLEAN }) {
   Object.assign(globalThis, REAL);   // the picker's tests hold the timers; here the real ones
   const cls = new Set(["th-clean"]);
   const root = node("html", { classList: { contains: (c) => cls.has(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)), add: (c) => cls.add(c), remove: (c) => cls.delete(c) } });
@@ -202,7 +204,7 @@ async function scene({ sessions, rows = [], avs = [], directions = ["roadmap"], 
     getComputedStyle: () => ({ getPropertyValue: () => "" }), matchMedia: () => ({ matches: false, addEventListener() {} }),
     setInterval: () => 0, CSS: { escape: (x) => x }, fetch: async () => ({ ok: false }),
   });
-  const mod = await import(CLEAN + "?d=" + Math.random());
+  const mod = await import(clean + "?d=" + Math.random());
   await mod.default({
     addStyle() {}, addSlot() {}, addOptions() {}, addOrder() {}, option: (k) => k === "avatars" && avatars, el: (tag, c, text) => new Node(tag, c, text),
     t: (k) => k, snapshot: () => ({ sessions, directions }), redraw() {}, locale: "en",
@@ -287,4 +289,47 @@ test("the CSS: the picture is a mask in the text color, the ring is the cell's; 
   assert.match(css, /\.pal-e\.dir-e\.on \{ box-shadow: inset 0 0 0 2px var\(--foreground\); \}/);
   assert.match(css, /\.dir-retry \{ min-height: 44px; \}/);
   assert.match(css, /\.dir-find input \{ font-size: max\(16px, var\(--c-fs\)\); \}/);
+});
+
+// --- what the page sends ---
+
+test("a pick carries the direction's own emoji: a server from before the update would take it off otherwise", async () => {
+  // the previous server reads `icon` alone, and none means "remove"; the new files are served before the restart
+  const src = fs.readFileSync(path.join(DIR, "..", "js", "groups.js"), "utf8");
+  const code = [/^export const iconOf = .*$/m, /^export async function setPicture[^]*?^}$/m].map((re) => src.match(re)[0].replace("export ", "")).join("\n");
+  const S = { snap: { sessions: [{ name: "maps", own_icon: "🦊", icon: "🦊" }, { name: "search", own_icon: null, icon: "🧭" }] } };
+  const sent = [], picture = { id: "aaaaaaaaaaaa", name: "rocket" };
+  const setPicture = new Function("S", "post", "banner", `${code}\nreturn setPicture;`)(S, async (url, body) => { sent.push(JSON.parse(JSON.stringify(body))); return {}; }, () => {});
+  const before = (body) => body.icon || null;
+  for (const pic of [picture, null]) {
+    await setPicture("maps", pic);
+    await setPicture("search", pic);   // the icon of its profile is not its own: it does not become so
+  }
+  assert.deepEqual(sent.map(before), ["🦊", null, "🦊", null]);
+  assert.deepEqual(sent.map((b) => b.icon), ["🦊", "", "🦊", ""]);
+  assert.deepEqual(sent.map((b) => b.picture), [picture, picture, null, null]);
+});
+
+// --- a page of the last release without pictures, still open in a browser, on the snapshot of a hub that has them ---
+
+const BEFORE = "v1.20.3";
+const git = (...args) => execFileSync("git", args, { cwd: path.join(DIR, "..", "..", "..", ".."), maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+const released = (() => { try { git("cat-file", "-e", `${BEFORE}:modules/web/static/clean/clean.js`); return true; } catch { return false; } })();
+
+test("an earlier page draws a direction by its emoji, whatever picture the snapshot names", { skip: !released && `no ${BEFORE} in this clone` }, async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hub-oldpage-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  execFileSync("tar", ["-x", "-C", tmp], { input: git("archive", BEFORE, "--", "modules/web/static/clean", "modules/web/static/js") });
+  fs.writeFileSync(path.join(tmp, "package.json"), '{"type": "module"}');
+  const clean = pathToFileURL(path.join(tmp, "modules/web/static/clean/clean.js")).href;
+  assert.doesNotMatch(fs.readFileSync(new URL(clean), "utf8"), /own_picture/);
+  const look = async (own) => {
+    const dir = row("roadmap"), av = avOf("roadmap", { cls: ["emoji", "kit-img"] });
+    await scene({ sessions: sessions(own), rows: [dir], avs: [av], clean });
+    return [ic(dir), dir.dataset.cleanTile, ic(av), av.dataset.cleanDir];
+  };
+  const without = await look({ own_icon: "\u{1F3A8}" });
+  assert.match(without[0], /\.svg"\)$/);
+  assert.deepEqual(await look({ own_icon: "\u{1F3A8}", own_picture: PIC }), without);
+  assert.deepEqual(await look({ own_picture: PIC }), await look({}));
 });

@@ -180,7 +180,7 @@ export async function setIcon(name, emoji) {
 }
 // the picture of a direction's tile (Clean's picker, clean/dir-icons.js): {id, name} of an Icons8 icon, or null; its emoji stays
 export async function setPicture(name, picture) {
-  const r = await post("/api/session/icon", { session: name, picture });
+  const r = await post("/api/session/icon", { session: name, picture, icon: iconOf(name) });   // icon: a server from before the update takes the emoji off without it
   if (r.error) banner(r.error);
 }
 export const resetLayout = () => commit(() => DEFAULT());

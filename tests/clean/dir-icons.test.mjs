@@ -45,7 +45,7 @@ const ICONS = [{ id: "aaaaaaaaaaaa", name: "rocket" }, { id: "bbbbbbbbbbbb", nam
 const open = (o = {}) => {
   const p = new Node("div", "gpop palette"), did = [];
   p._place = () => { p.placed = true; };
-  fill(p, { now: null, el, words: WORDS, pick: (i) => did.push(i), auto: () => did.push("auto"), ...o });
+  fill(p, { now: null, el, words: WORDS, load: async (ids, came) => ids.forEach((i) => came(i, "data:image/png;base64,x")), pick: (i) => did.push(i), auto: () => did.push("auto"), ...o });
   const [find, grid, reset] = p.children;
   const type = async (w, word) => { find.children[0].value = word; await find.children[0].fire("input"); if (w) await w.flush(); };
   return { p, did, q: find.children[0], grid, reset, type, names: () => grid.children.map((c) => c.attrs["aria-label"] ?? c.textContent) };
@@ -93,6 +93,10 @@ test("a click picks; the current one is marked, and one found by a search stays 
   assert.equal(far.grid.children.length, 61);
   await far.reset.fire("click");
   assert.deepEqual([far.reset.disabled, far.did], [false, ["auto"]]);
+  const emoji = open({ emoji: "\u{1F98A}" });
+  await emoji.reset.fire("click");
+  assert.deepEqual([emoji.reset.disabled, emoji.did], [false, ["auto"]], "no picture, but an emoji of its own: it goes");
+  assert.match(fs.readFileSync(path.join(DIR, "dir-icons.js"), "utf8"), /auto: \(\) => \(d\.own_picture \? set\(null\) : noEmoji\(\)\)/, "a picture goes first, the emoji under it stays");
   const near = open({ now: POPULAR[3] });
   assert.equal(near.grid.children.length, 60, "a popular one is marked in its place");
   assert.match(near.grid.children[3].className, / on$/);
@@ -134,6 +138,68 @@ test("a failed search is named and the popular set stays; 'Try again' asks for t
   assert.deepEqual(asked, ["moon", "moon"]);
   assert.deepEqual(o.names(), ["rocket", "launched-rocket"]);
   assert.equal(o.q.focused, before + 1);
+});
+
+// the pictures of 30 found icons, come(id, url) by hand
+const MANY = Array.from({ length: 30 }, (_, i) => ({ id: "many" + String(i).padStart(8, "0"), name: "n" + i }));
+const loading = async (w, o = {}) => {
+  const net = {};
+  const got = open({ ask: async () => MANY, load: (ids, came, signal) => { Object.assign(net, { ids, came, signal }); return new Promise((ok, no) => Object.assign(net, { ok, no })); }, ...o });
+  got.q.value = "rocket";
+  await got.q.fire("keydown", { key: "Enter" });   // at once: the timers (the 4 s among them) run only when told
+  const tick = () => new Promise((r) => setImmediate(r));
+  await tick();
+  return { ...got, net, tick, mask: (i) => got.grid.children[i].children[0].style.props["--dir-ic"] };
+};
+
+test("'Searching…' stays until the pictures of the first screen have come; the rest come into their cells", async () => {
+  const o = await loading(world());
+  assert.deepEqual(o.net.ids, MANY.map((x) => x.id), "asked for together, not a request for each");
+  for (const x of MANY.slice(1, 24)) o.net.came(x.id, "data:image/png;base64," + x.name);
+  await o.tick();
+  assert.deepEqual(o.names(), ["Searching…"]);
+  o.net.came(MANY[0].id, "");   // one that failed holds up nobody
+  await o.tick();
+  assert.equal(o.grid.children.length, 30);
+  assert.equal(o.mask(1), 'url("data:image/png;base64,n1")');
+  assert.match(o.mask(0), /^linear-gradient\(transparent/, "no picture: an empty cell, not a black square");
+  o.net.came(MANY[29].id, "data:image/png;base64,late");
+  assert.equal(o.mask(29), 'url("data:image/png;base64,late")');
+});
+
+test("the grid shows after 4 s with what it has, and says so when no picture came at all; Enter picks what is seen, not before", async () => {
+  const w = world(), waits = [], hold = globalThis.setTimeout;
+  globalThis.setTimeout = (f, ms) => { waits.push(ms); return hold(f); };
+  const slow = await loading(w);
+  assert.deepEqual(waits, [4000]);
+  assert.deepEqual(slow.names(), ["Searching…"]);
+  await slow.q.fire("keydown", { key: "Enter" });
+  assert.deepEqual([slow.did, slow.names()], [[], ["Searching…"]], "nor does it start the search again");
+  await w.flush();
+  assert.equal(slow.grid.children.length, 30);
+  await slow.q.fire("keydown", { key: "Enter" });
+  assert.deepEqual(slow.did, [], "no picture yet: nothing to pick by Enter");
+  slow.net.came(MANY[3].id, "data:image/png;base64,x");
+  await slow.q.fire("keydown", { key: "Enter" });
+  assert.deepEqual(slow.did, [MANY[3]]);
+  const dead = await loading(world());
+  dead.net.no(new TypeError("Failed to fetch"));
+  await dead.tick();
+  assert.deepEqual(dead.names(), ["failed", ...POPULAR.map((x) => x.name)], "not a grid of empty cells");
+});
+
+test("another word, or the picker closed: the pictures on their way are given up", async () => {
+  const o = await loading(world());
+  assert.equal(o.net.signal.aborted, false);
+  const first = o.net.signal;
+  await o.q.fire("keydown", { key: "Escape" });
+  o.q.value = "";
+  o.p._stop();
+  assert.equal(first.aborted, true);
+  o.net.ok();
+  await o.tick();
+  assert.deepEqual(o.names(), ["Searching…"], "nothing is drawn into a closed picker");
+  assert.match(js, /for \(const n of m\.removedNodes \|\| \[\]\) n\._stop\?\.\(\);/);
 });
 
 test("a slow answer to an earlier word does not overwrite a later one", async () => {

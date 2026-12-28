@@ -3448,7 +3448,7 @@ class Web:
                 if self.path in plainget.PLAIN:   # signin, health, connect, instances, secrets, schedule/ended (modules/web/plainget.py)
                     return self.send(200, json.dumps(plainget.PLAIN[self.path](web, self), ensure_ascii=False))
                 if route := plainget.ROUTES.get(self.path.split("?")[0]):   # library: a query, its own status
-                    return self.send(*route(web, self))
+                    return (answer := route(web, self)) and self.send(*answer)   # None: a stream, already sent
                 if self.path in ("/", "/index.html"):
                     if self.headers.get("Accept-Language"):   # a person's browser; a probe of the port (hub instance) sends none
                         web.came(i18n.negotiate(self.headers["Accept-Language"]))

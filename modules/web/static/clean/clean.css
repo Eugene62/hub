@@ -3909,6 +3909,11 @@ html.th-clean.in-app {
     -webkit-mask: url("i/stop-circled.svg") center / 24px no-repeat; mask: url("i/stop-circled.svg") center / 24px no-repeat; }
   html.th-clean.in-app main > .head.two-rows > .btn.stop-turn:disabled { color: var(--c-t3); }
   html.th-clean.in-app main > .head > .head-name .head-av { position: absolute; inset-block: 0; inset-inline-start: 8px; display: block; width: 32px; height: 32px; margin-block: auto; border-radius: 8px; }
+  /* a direction's tile, as in the feed; only here: on a wide screen the head has no avatar */
+  html.th-clean.in-app main > .head > .head-name .head-av[data-clean-dir] { display: flex; align-items: center; justify-content: center; font-size: 0; color: transparent;
+    background: var(--c-fill) !important; box-shadow: none; }
+  html.th-clean.in-app main > .head > .head-name .head-av[data-clean-dir]::before { content: ""; width: 20px; height: 20px; background: var(--c-t2);
+    -webkit-mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; mask: var(--clean-ic, url("compass.svg")) center / contain no-repeat; }
   /* the layout's type, from its 1,125 step: the name Geist SemiBold 17, the status Geist Regular 12 right under it, both with the font's own line height */
   html.th-clean.in-app main > .head > .head-name > h2 { font: 600 calc(17px * var(--c-rel) / 1.125)/normal var(--font); }
   html.th-clean.in-app main > .head > .head-name > .head-sub > .pill:not(.chip) { padding: 0; background: none; color: var(--c-t2);

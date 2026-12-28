@@ -2708,8 +2708,11 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   a direction's tile in the Clean theme, `{id, name}` of an Icons8 icon, or `null`; it does not replace `own_icon`, which a
   client without pictures goes on showing. `{session, picture: {id, name}}` sets it, `picture: null` takes it back, and an
   emoji set later takes its place. The PNG is
-  `GET /api/icons/picture?id=<id>` (API 1.53), from the hub's own file; `GET /api/icons/search?q=<word>` (API 1.53) sends the
-  word to Icons8 and answers `{icons: [{id, name}]}`, or 502 when Icons8 does not.
+  `GET /api/icons/picture?id=<id>` (API 1.53), from the hub's own file (one of the theme's 60 or a picked one, else asked of
+  Icons8); `GET /api/icons/search?q=<word>` (API 1.53) sends the word to Icons8 and answers `{icons: [{id, name}]}`, 502 when
+  Icons8 does not, 503 when too many are waiting for it. Their pictures all at once are
+  `GET /api/icons/pictures?ids=<id>,<id>…` (API 1.53, up to 48): a line `{id, png}` for each as it comes, `png` in base64 or
+  `null`. A request for each picture instead would hold the browser's connections to the hub.
 
 ## Session processes after claude exits: `hub.json` → `tree`
 

@@ -1,8 +1,8 @@
 """Small read-only GET answers of the page: `PLAIN` maps an exact path to a function (web, handler) -> what goes out
 as JSON with 200; `ROUTES` maps a path (its query aside) to a function (web, handler) -> (status, body) for a route
 that reads its query or answers with a status of its own. The page's server looks a path up here at the place these
-routes stood in its do_GET (after the checks of who asks); a route that needs anything more (headers, a stream) stays
-there. A module new since the last release is imported here at once, not when asked: after a rollback to a tree
+routes stood in its do_GET (after the checks of who asks); a function that wrote its answer itself (a stream) returns
+None; a route that needs anything more of the server stays there. A module new since the last release is imported here at once, not when asked: after a rollback to a tree
 without it, the running page still has it (tests/test_mixed_versions).
 
 GET /api/health — whether the page's process still reads the journal (core/tail.py Tail.health) and, where the system
@@ -105,4 +105,5 @@ PLAIN = {"/api/health": health, "/api/dive": diveweb.status, "/api/signin": sign
          "/api/secrets": secrets, "/api/schedule/ended": schedule_ended}
 # the section "Files" and a chat's "Files" panel (modules/web/library.py): its query, 404 while the library is off
 ROUTES = {"/api/library": library.get, "/api/dive/events": diveweb.events,
-          "/api/icons/search": iconsearch.search_route, "/api/icons/picture": iconsearch.picture_route}
+          "/api/icons/search": iconsearch.search_route, "/api/icons/picture": iconsearch.picture_route,
+          "/api/icons/pictures": iconsearch.pictures_route}

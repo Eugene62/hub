@@ -6,6 +6,9 @@
 const BASE = new URL("dir-icons/", import.meta.url).href;
 const ID = /^[A-Za-z0-9]{6,24}$/;
 const FOUND_MAX = 48;
+const FIRST = 24;             // the cells in sight before a scroll: 4 in a row, 6 rows
+const FIRST_WAIT = 4000;      // ms: then the grid shows with the pictures it has, the rest come into their cells
+const NO_PICTURE = "linear-gradient(transparent, transparent)";   // a mask that lets nothing through: without one the cell is a square
 
 export const POPULAR = [
   ["VfUYnBLRi9Of", "briefcase"], ["EYd3SV43r9A9", "source-code"], ["Wa1oFO7l8LsC", "bug"], ["DaCKGvHIuIVn", "api"],
@@ -31,25 +34,26 @@ export const maskOf = (icon) => (ID.test(icon?.id || "") ? `url("${FILES.get(ico
 
 // The picker, into the popup the core opened (its place, Esc and a click outside are the core's). now: the picture the direction
 // has, or null; pick(icon) and auto() close the popup and tell the core.
-// words: {search, loading, none, failed, retry, auto}, el: hub.el
-export function fill(p, { now, pick, auto, el, words, ask = search }) {
+// words: {search, loading, none, failed, retry, auto}, el: hub.el; ask, load — the search and its pictures (search, pictures below)
+// emoji: the direction's own one, which "Pick automatically" takes off when there is no picture
+export function fill(p, { now, emoji, pick, auto, el, words, ask = search, load = pictures }) {
   const grid = el("div", "pal-grid dir-grid");
   let told = false;
   const once = (tell) => { if (!told) { told = true; tell(); } };   // the popup closes a moment later: a double click is one choice
-  const cell = (icon) => {
+  const cell = (icon, mask = maskOf(icon)) => {
     const b = el("button", "pal-e dir-e" + (now?.id === icon.id ? " on" : ""));
     b.type = "button";
     b.title = icon.name;
     b.setAttribute("aria-label", icon.name);
     if (now?.id === icon.id) b.setAttribute("aria-pressed", "true");
     const g = el("span", "pal-av dir-ic");
-    g.style.setProperty("--dir-ic", maskOf(icon));
+    g.style.setProperty("--dir-ic", mask);
     b.append(g);
     b.addEventListener("click", () => once(() => pick(icon)));
     return b;
   };
   const first = now && !FILES.has(now.id) ? [now] : [];   // the one found by a search stays in view the next time
-  const popular = () => [...first, ...POPULAR].map(cell);
+  const popular = () => [...first, ...POPULAR].map((icon) => cell(icon));
   const find = el("div", "pal-find dir-find");
   const q = el("input");
   q.placeholder = words.search;
@@ -58,7 +62,7 @@ export function fill(p, { now, pick, auto, el, words, ask = search }) {
   q.autocomplete = "off";
   q.spellcheck = false;
   find.append(q);
-  let turn = 0, abort = null, wait = 0, best = null;   // best: the first found for the word in the field
+  let turn = 0, abort = null, wait = 0, best = () => null, going = null;   // best(): the first found for the word in the field whose picture is seen; going: the word being searched
   const show = (nodes) => { grid.replaceChildren(...nodes); grid.scrollTop = 0; };
   const note = (text, retry) => {
     const n = el("div", "pal-none", text);
@@ -71,34 +75,53 @@ export function fill(p, { now, pick, auto, el, words, ask = search }) {
     }
     return n;
   };
+  // the pictures of what was found come into its cells; resolves when the first screen has them (or they failed), or by the time;
+  // none(): it is over and there is no picture at all
+  const arrived = (list, cells, seen, signal, none) => new Promise((go) => {
+    const at = new Map(list.map((icon, i) => [icon.id, i])), first = new Set(list.slice(0, FIRST).filter((x) => !FILES.has(x.id)).map((x) => x.id));
+    setTimeout(go, FIRST_WAIT);
+    const came = (id, url) => {
+      if (url && at.has(id)) seen.add(id), cells[at.get(id)].children[0].style.setProperty("--dir-ic", `url("${url}")`);
+      first.delete(id);
+      if (!first.size) go();
+    };
+    if (!first.size) go();
+    load(list.filter((x) => !FILES.has(x.id)).map((x) => x.id), came, signal).catch(() => {}).then(() => { go(); if (!seen.size && !list.some((x) => FILES.has(x.id))) none(); });
+  });
   const draw = async () => {
     const mine = ++turn, text = q.value.trim();
     clearTimeout(wait);
     abort?.abort();
-    best = null;
+    best = () => null;
+    going = text;
     if (!text) { show(popular()); return; }
+    const failed = () => { if (mine === turn && p.isConnected) { best = () => null; going = null; show([note(words.failed, true), ...popular()]); } };
     show([note(words.loading)]);
     abort = new AbortController();
     try {
       const list = await ask(text, abort.signal);
       if (mine !== turn || !p.isConnected) return;
-      best = list[0] || null;
-      show(list.length ? list.map(cell) : [note(words.none)]);
-    } catch {
-      if (mine === turn && p.isConnected) show([note(words.failed, true), ...popular()]);
-    }
+      if (!list.length) { show([note(words.none)]); return; }
+      const cells = list.map((icon) => cell(icon, FILES.has(icon.id) ? undefined : NO_PICTURE));
+      const seen = new Set();
+      let blank = false;
+      await arrived(list, cells, seen, abort.signal, () => { blank = true; failed(); });
+      if (mine === turn && p.isConnected && !blank) { best = () => list.find((x) => FILES.has(x.id) || seen.has(x.id)) || null; show(cells); }
+    } catch { failed(); }
   };
   // typing waits a moment: one request for a word, not for every letter; what was found for the word before is not Enter's any more
-  q.addEventListener("input", () => { best = null; clearTimeout(wait); wait = setTimeout(draw, 250); });
+  q.addEventListener("input", () => { best = () => null; clearTimeout(wait); wait = setTimeout(draw, 250); });
   q.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
     e.preventDefault();
-    if (best) once(() => pick(best)); else draw();
+    const icon = best();
+    if (icon) once(() => pick(icon)); else if (q.value.trim() !== going) draw();   // on its way already: a second Enter does not start it again
   });
+  p._stop = () => { turn++; clearTimeout(wait); abort?.abort(); };   // the popup is gone (clean.js): nobody waits for the rest
   p._esc = () => { if (!q.value) return false; q.value = ""; draw(); return true; };
   const reset = el("button", "pal-reset", words.auto);
   reset.type = "button";
-  reset.disabled = !now;
+  reset.disabled = !now && !emoji;
   reset.addEventListener("click", () => once(auto));
   show(popular());
   p.replaceChildren(find, grid, reset);
@@ -118,8 +141,9 @@ export function pickIn(pop, { direction, el, T }) {
   const d = direction(pop.dataset.name);
   if (!d) return;
   const set = (icon) => import("../js/groups.js").then((m) => { m.closePop(); m.setPicture(d.name, icon); });
+  const noEmoji = () => import("../js/groups.js").then((m) => { m.closePop(); m.setIcon(d.name, ""); });
   fill(pop, {
-    now: d.own_picture || null, el, pick: set, auto: () => set(null),
+    now: d.own_picture || null, emoji: d.own_icon, el, pick: set, auto: () => (d.own_picture ? set(null) : noEmoji()),
     words: {
       search: T("web.clean.dir_icon_search", "Search Icons8"),
       loading: T("web.clean.dir_icon_loading", "Searching…"), none: T("web.clean.dir_icon_none", "Nothing found"),
@@ -135,4 +159,19 @@ async function search(text, signal) {
   if (!r.ok) throw new Error(`icon search: ${r.status}`);
   const d = await r.json();
   return (Array.isArray(d.icons) ? d.icons : []).filter((x) => ID.test(x?.id || "")).slice(0, FOUND_MAX);
+}
+
+// the pictures of the found icons, all over one connection to the hub: came(id, data URL or "") for each as it comes
+async function pictures(ids, came, signal) {
+  if (!ids.length) return;
+  const r = await fetch(`/api/icons/pictures?ids=${ids.join(",")}`, { signal });
+  if (!r.ok) throw new Error(`icon pictures: ${r.status}`);
+  const from = r.body.getReader(), text = new TextDecoder();
+  for (let rest = ""; ;) {
+    const { done, value } = await from.read();
+    if (done) return;
+    const lines = (rest + text.decode(value, { stream: true })).split("\n");
+    rest = lines.pop();
+    for (const line of lines) { const x = JSON.parse(line); came(x.id, x.png ? `data:image/png;base64,${x.png}` : ""); }
+  }
 }

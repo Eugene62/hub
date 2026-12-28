@@ -2704,10 +2704,12 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   groups by kind: `agents` are specialists, `directions` are directions, `workers` are the rest); otherwise `{rev, groups: [{id, title}], place: {session: group id}, order: {group id: [sessions]}}`, and after "Reset" it is `{rev}` without groups.
   A session without `place` is in the group by kind; an executor is under whoever brought it up. To change it, use `POST /api/layout` `{layout, base}` (the whole layout and the `rev` it was computed from; the response is `{seq}`, the new
   `rev`; someone else's `base` is 409 with a reason). `own_icon` on a session is the owner's own icon (the same as in
-  `icon`), `POST /api/session/icon` `{session, icon}` (empty removes it). `own_picture` is the picture the owner picked for
+  `icon`), `POST /api/session/icon` `{session, icon}` (empty removes it). `own_picture` (API 1.53) is the picture the owner picked for
   a direction's tile in the Clean theme, `{id, name}` of an Icons8 icon, or `null`; it does not replace `own_icon`, which a
   client without pictures goes on showing. `{session, picture: {id, name}}` sets it, `picture: null` takes it back, and an
-  emoji set later takes its place. The PNG is `GET /api/icons/picture?id=<id>`, from the hub's own file.
+  emoji set later takes its place. The PNG is
+  `GET /api/icons/picture?id=<id>` (API 1.53), from the hub's own file; `GET /api/icons/search?q=<word>` (API 1.53) sends the
+  word to Icons8 and answers `{icons: [{id, name}]}`, or 502 when Icons8 does not.
 
 ## Session processes after claude exits: `hub.json` → `tree`
 

@@ -1960,7 +1960,7 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   `snapshot` on a hub with a few hundred retired sessions (executors that handed in): every session is there, and a
   quiet retired one (no `unread`, `attention`, `pending`, `terminal`, `status` "waiting" or request for the owner)
   carries only `name`, `state`, `since`, `out_head_ts`, `role`, `kind`, `raised_by`, `backlog`, `retired`, `label`,
-  `status`, `stopped`, `icon`, `own_icon`, `system`, `last_out`, `seen`, `unread`, `cwd`, `engine`, `model`; a retired
+  `status`, `stopped`, `icon`, `own_icon`, `own_picture`, `system`, `last_out`, `seen`, `unread`, `cwd`, `engine`, `model`; a retired
   one that wants the owner
   goes whole. Right after it patch 1 brings the cut sessions whole, by the rules above (usually under
   `_delta.sessions`, or `sessions` whole when that is shorter); nothing else is new. A client that reads a quiet
@@ -2704,7 +2704,10 @@ it answers 503 at once and closes; a connection silent for 60 s is closed (with 
   groups by kind: `agents` are specialists, `directions` are directions, `workers` are the rest); otherwise `{rev, groups: [{id, title}], place: {session: group id}, order: {group id: [sessions]}}`, and after "Reset" it is `{rev}` without groups.
   A session without `place` is in the group by kind; an executor is under whoever brought it up. To change it, use `POST /api/layout` `{layout, base}` (the whole layout and the `rev` it was computed from; the response is `{seq}`, the new
   `rev`; someone else's `base` is 409 with a reason). `own_icon` on a session is the owner's own icon (the same as in
-  `icon`), `POST /api/session/icon` `{session, icon}` (empty removes it).
+  `icon`), `POST /api/session/icon` `{session, icon}` (empty removes it). `own_picture` is the picture the owner picked for
+  a direction's tile in the Clean theme, `{id, name}` of an Icons8 icon, or `null`; it does not replace `own_icon`, which a
+  client without pictures goes on showing. `{session, picture: {id, name}}` sets it, `picture: null` takes it back, and an
+  emoji set later takes its place. The PNG is `GET /api/icons/picture?id=<id>`, from the hub's own file.
 
 ## Session processes after claude exits: `hub.json` → `tree`
 

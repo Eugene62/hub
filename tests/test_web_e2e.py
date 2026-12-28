@@ -8446,6 +8446,61 @@ class PageInChrome(test_web.WebTest):
                 self.assertTrue(got["loaded"]["until"], got)
                 self.assertEqual(got["end"]["eval"], [False, False])
 
+    def test_a_direction_icon_is_picked_among_forma_icons_and_every_browser_shows_it(self):
+        # owner: the tile of a direction took an emoji and showed a compass for most of them. In Clean a click opens the Forma Regular
+        # icons, the choice is written by the core and shown in the list, in the feed and in another browser; "Pick automatically"
+        # takes it back to the icon of the emoji. The page's calls to Icons8 are answered by a stub: a test reaches nobody
+        from core import journal, reducer
+        self.direction_stand()
+        self.ev("session.iconed", "maps", icon="\U0001F3A8", channel="web", owner=True)
+        png = b"\x89PNG\r\n\x1a\n" + b"\0" * 40
+        hits = {"icons": [{"id": "aaaaaaaaaaaa", "commonName": "rocket", "platform": "forma-regular"}]}
+        asked = []
+
+        def answer(method, url, *rest):
+            asked.append(url)
+            return (200, {}, json.dumps(hits).encode()) if "/search" in url else (200, {}, png)
+        net = mock.patch("core.nethttp.request", side_effect=answer)
+        net.start()
+        self.addCleanup(net.stop)
+        ic = "(document.querySelector('#list li[data-s=\"maps\"] > .srow')?.style.getPropertyValue('--clean-ic') || '')"
+        av = "[...document.querySelectorAll('.byline .av[data-clean-dir]')].map((a) => a.style.getPropertyValue('--clean-ic')).join()"
+        tile = '#list li[data-s="maps"] > .srow .nm > .avatar'
+        go = {"go": f"http://127.0.0.1:{self.port}/#/s/maps", "look": None}
+        cells = "document.querySelectorAll('.palette .dir-e').length"
+        opened = ({"mclick": tile}, {"until": f"{cells} >= 60", "ms": 8000})
+        high = "Math.round(document.querySelector('.palette .dir-grid').getBoundingClientRect().height)"
+        self.core_decides()
+        own = lambda: reducer.fold(reducer.empty(), journal.read(self.j.path))["sessions"]["maps"]
+        got = self.named({"go": "about:blank", "look": None}, go, {"until": f"{ic}.includes('.svg')", "ms": 15000}, ("emoji", {"eval": ic}), *opened,
+                         ("palette", {"eval": "[document.querySelectorAll('.palette .pal-own, .palette .pal-e:not(.dir-e)').length, "
+                                              "getComputedStyle(document.querySelector('.palette .pal-reset')).display, document.activeElement.placeholder]"}),
+                         {"mclick": ".palette .dir-e"}, ("list", {"until": f"{ic}.includes('/dir-icons/briefcase.png')", "ms": 8000}),
+                         ("closed", {"until": "document.querySelector('.palette') === null", "ms": 3000}),
+                         ("feed", {"until": f"{av}.includes('/dir-icons/briefcase.png')", "ms": 8000}))
+        self.assertEqual(got["palette"]["eval"], [0, "none", "Search Icons8"], got)
+        self.assertTrue(got["list"]["until"] and got["closed"]["until"] and got["feed"]["until"], got)
+        self.assertEqual(asked, [], "a popular icon asks nobody")
+        self.assertEqual((own()["own_icon"], own()["own_picture"]["name"]), ("\U0001F3A8", "briefcase"))
+        # another browser (no storage of the first), the keyboard only: a word, Enter takes the first found
+        got2 = self.named({"eval": "localStorage.clear(), sessionStorage.clear(), 1"}, {"go": "about:blank", "look": None}, go,
+                          ("same", {"until": f"{ic}.includes('/dir-icons/briefcase.png')", "ms": 15000}),
+                          {"eval": f"document.querySelector('{tile}').focus(), 1"}, {"key": "Enter"}, {"until": f"{cells} >= 60", "ms": 8000},
+                          ("marked", {"eval": "document.querySelectorAll('.palette .dir-e.on').length"}),
+                          ("tall", {"eval": high}), {"typed": "rocket"}, {"until": f"{cells} === 1", "ms": 8000}, ("one", {"eval": high}), {"key": "Enter"},
+                          ("found", {"until": f"{ic}.includes('/api/icons/picture?id=aaaaaaaaaaaa')", "ms": 8000}), *opened,
+                          ("first", {"eval": "document.querySelector('.palette .dir-e').getAttribute('aria-label')"}),
+                          {"mclick": ".palette .pal-reset"}, ("back", {"until": f"{ic} === {json.dumps(got['emoji']['eval'])}", "ms": 8000}))
+        self.assertTrue(got2["same"]["until"] and got2["found"]["until"] and got2["back"]["until"], got2)
+        self.assertEqual((got2["marked"]["eval"], got2["first"]["eval"]), (1, "rocket"), got2)
+        self.assertEqual(got2["one"]["eval"], got2["tall"]["eval"], "one found icon does not shrink the popup away from its tile")
+        self.assertTrue(os.path.isfile(os.path.join(self.state, "icons8", "aaaaaaaaaaaa.png")))
+        self.assertEqual((own()["own_icon"], own().get("own_picture")), ("\U0001F3A8", None))
+        # Classic keeps the palette of emoji for a direction
+        got3 = self.named({"go": "about:blank"}, {"go": f"http://127.0.0.1:{self.port}/#/s/maps"}, {"until": f"!!document.querySelector('{tile}')", "ms": 15000}, {"mclick": tile},
+                          ("classic", {"until": "document.querySelectorAll('.palette .pal-own').length === 1 && !document.querySelector('.palette .dir-e')", "ms": 8000}))
+        self.assertTrue(got3["classic"]["until"], got3)
+
     def test_on_a_phone_the_search_closes_with_a_word_and_the_head_switches_are_in_the_more_menu(self):
         # owner decision (Clean's designer): on a phone the feed search has a text "Cancel" instead of the cross; "Brief | Detailed" and
         # "Feed | Board" leave the header for the "More" menu (they are there on a wide screen too, hidden, for a theme's narrow header)

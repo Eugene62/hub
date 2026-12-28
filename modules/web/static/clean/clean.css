@@ -1986,6 +1986,21 @@ html.th-clean .pal-e .pal-av.kit-img { width: 44px; height: 44px; border-radius:
 html.th-clean .pal-e.on { box-shadow: none; }
 html.th-clean .pal-e.on .pal-av { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground); }   /* the ring is around the picture, not the cell */
 html.th-clean .pal-e:focus-visible, html.th-clean .pal-reset:focus-visible { outline: 2px solid var(--c-ring); outline-offset: 2px; }
+/* the picker of a direction's icon (clean.js, dir-icons.js): the cells are the palette's, the picture is a mask in the text color; the ring
+   is the cell's (a mask would cut a shadow of the picture itself), the note under a failed search has its own button */
+html.th-clean .pal-e .dir-ic { display: block; width: 28px; height: 28px; background: var(--c-t1);
+  -webkit-mask: var(--dir-ic) center / contain no-repeat; mask: var(--dir-ic) center / contain no-repeat; }
+html.th-clean .pal-e.dir-e.on { box-shadow: inset 0 0 0 2px var(--foreground); }
+html.th-clean .pal-e.dir-e.on .pal-av { box-shadow: none; }
+html.th-clean .pal-e.dir-e:focus-visible { outline-offset: -2px; }   /* the grid scrolls: an outline outside the first row would be cut */
+html.th-clean .gpop.palette > .dir-grid { min-height: min(50vh, 336px); }   /* the height of the popular icons for any answer: the popup stays at its tile */
+html.th-clean .dir-grid .pal-none { display: grid; justify-items: center; gap: 4px; }
+html.th-clean .dir-retry { min-height: 32px; padding: 4px 12px; border: 0; border-radius: 8px; background: var(--c-fill);
+  font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); cursor: pointer; }
+html.th-clean .dir-retry:focus-visible { outline: 2px solid var(--c-ring); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  html.th-clean .dir-retry:hover { background: var(--c-hover); }
+}
 html.th-clean .pal-reset { width: 100%; min-height: 32px; margin-top: 4px; padding: var(--space-150) 8px; border: 0; border-radius: 8px; background: none;
   font: 400 var(--c-fs)/var(--c-lh) var(--font); letter-spacing: -0.1px; color: var(--c-t1); text-align: center; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
@@ -1998,6 +2013,9 @@ html.th-clean .pal-reset:disabled { display: none; }
   html.th-clean .pal-e { width: 100%; max-width: 76px; height: 72px; }
   html.th-clean .pal-reset { min-height: 44px; }
   html.th-clean .pal-e .pal-av.kit-img { width: 56px; height: 56px; border-radius: 12px; }
+  html.th-clean .pal-e .dir-ic { width: 32px; height: 32px; }
+  html.th-clean .dir-retry { min-height: 44px; }
+  html.th-clean .gpop.palette > .dir-find input { font-size: max(16px, var(--c-fs)); }   /* a smaller field makes iOS zoom the page on focus */
 }
 
 /* ---- phone 390: window without margins, rows and buttons sized for a finger ---- */

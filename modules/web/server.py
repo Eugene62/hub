@@ -36,7 +36,7 @@ from modules.tailnet import access  # noqa: E402
 from modules.web import attach  # noqa: E402
 from modules.web import apphello, modelentry, pagecache, plainget, preload, refusallog, spokenweb, stream_feed, toolsweb  # noqa: E402 — toolsweb at start: a rollback keeps it
 from modules.web import diveweb, linkweb  # noqa: E402 — voice control's ears; a plugin by a GitHub link (spec d3825777)
-from modules.web import stream_delta, stream_lean  # noqa: E402
+from modules.web import iconsearch, stream_delta, stream_lean  # noqa: E402
 from modules.web.settings import reactions_on  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1121,7 +1121,7 @@ class Web:
         if name not in sessions and not (path == "/api/send" and isinstance(name, str) and NAME.fullmatch(name)):
             return 404, self.t("web.srv.no_session", name=name)
         if path == "/api/session/icon":   # the session's own icon (palette); empty clears it
-            return self.put_decided("session.iconed", name, {"icon": body.get("icon") or None})
+            return iconsearch.choose(self, name, body)
         if path == "/api/seen":  # the owner is viewing the session: its results up to seq are read (read/unread)
             try:
                 seq = int(body.get("seq") or 0)

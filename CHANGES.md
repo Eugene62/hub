@@ -12,7 +12,7 @@ attaches to each session's next message only what it has not seen yet; the page 
   takes it back: the tile is drawn as before, by the direction's emoji or with a compass. The emoji itself is not changed,
   Classic and Telegram go on showing it. Nothing goes outside until you type in the search; then the word is sent to
   Icons8 by the hub, not by the browser. Specialists, executors and the Hub keep their picker of pictures and emoji.
-  Needs `hub restart` — thanks: @kalimullin (PR #NNN)
+  Needs `hub restart` — thanks: @kalimullin (PR #298)
 - Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
   The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
   stands on top; a plugin's author has nothing to change. A picture, a video or a sound from a question's "Files" opens over the

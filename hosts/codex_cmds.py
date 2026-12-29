@@ -105,12 +105,13 @@ def _info(proc, name, **changed):
     return [("session.info", name, proc.session_info)]
 
 
-def _result(name, text, chosen=None):
+def _result(name, text, chosen=None, proc=None):
     """The answer to a command: a result with no turn, as Claude Code gives for its own (/cost, /model…). chosen — the
     /model or /effort the host took ({"model": "codex/<id>"} | {"effort": level}): the core keeps the owner's choice
     for the session only by it (core/reducer._codex_chosen), what the host refused it does not keep."""
     return ("turn.result", name, {"text": text, "subtype": "success", "is_error": False, "duration_ms": 0, "turns": 0,
-                                  "cost_usd": None, "tokens_in": 0, "tokens_out": 0, "engine": "codex",
+                                  "cost_usd": None, "tokens_in": 0, "tokens_out": 0,
+                                  "engine": "ollama" if getattr(proc, "local_model", None) else "codex",
                                   **({"chosen": chosen} if chosen else {})})
 
 
@@ -199,26 +200,7 @@ def _setting(host, name, proc, cmd, arg, message):
     model, effort = _model(proc), proc.effort
     value = arg.split()[0] if arg else ""
     if cmd == "model":
-        if not value:
-            return _say(host, name, proc, message, _also(
-                i18n.t("core.codex_cmds.model_is", model=PREFIX + (model or i18n.t("core.codex_cmds.codex_default"))),
-                _shown() and i18n.t("core.codex_cmds.available", models=_names(PREFIX + m for m in _shown()))))
-        if value == "default":   # the core does not keep it for the session (reducer): the next start would undo it
-            return _say(host, name, proc, message, i18n.t("core.codex_cmds.model_default", name=name))
-        if not value.startswith(PREFIX):
-            return _say(host, name, proc, message, i18n.t("core.codex_cmds.model_prefix", model=PREFIX + value))
-        value = value[len(PREFIX):]
-        if KNOWN and value not in _shown():   # a hidden one too: the menu does not offer it (Codex's own reviewer…)
-            return _say(host, name, proc, message, i18n.t("core.codex_cmds.no_model", model=value,
-                                                          models=_names(PREFIX + m for m in _shown())))
-        proc.model = value
-        _fit_proc(proc, name)
-        if proc.start_params is not None:
-            proc.start_params["model"] = value   # a /clear's new thread and a fresh thread after a lost one take it too
-        return _say(host, name, proc, message, _also(
-            i18n.t("core.codex_cmds.model_is", model=PREFIX + value),
-            proc.effort != effort and i18n.t("core.codex_cmds.effort_lowered", effort=effort, now=proc.effort)),
-            chosen={"model": PREFIX + value}, model=value, effort=proc.effort)
+        return _set_model(host, name, proc, value, message)
     have = _efforts(model)
     if not value:
         return _say(host, name, proc, message, _also(
@@ -234,6 +216,32 @@ def _setting(host, name, proc, cmd, arg, message):
     proc.effort = value
     return _say(host, name, proc, message, i18n.t("core.codex_cmds.effort_is", effort=value), chosen={"effort": value},
                 effort=value)
+
+
+def _set_model(host, name, proc, value, message):
+    model, effort = _model(proc), proc.effort
+    if value and getattr(proc, "local_model", None):
+        return _say(host, name, proc, message, "The executor model is fixed to the local provider.")
+    if not value:
+        return _say(host, name, proc, message, _also(
+            i18n.t("core.codex_cmds.model_is", model=PREFIX + (model or i18n.t("core.codex_cmds.codex_default"))),
+            _shown() and i18n.t("core.codex_cmds.available", models=_names(PREFIX + m for m in _shown()))))
+    if value == "default":
+        return _say(host, name, proc, message, i18n.t("core.codex_cmds.model_default", name=name))
+    if not value.startswith(PREFIX):
+        return _say(host, name, proc, message, i18n.t("core.codex_cmds.model_prefix", model=PREFIX + value))
+    value = value[len(PREFIX):]
+    if KNOWN and value not in _shown():
+        return _say(host, name, proc, message, i18n.t("core.codex_cmds.no_model", model=value,
+                                                      models=_names(PREFIX + m for m in _shown())))
+    proc.model = value
+    _fit_proc(proc, name)
+    if proc.start_params is not None:
+        proc.start_params["model"] = value
+    return _say(host, name, proc, message, _also(
+        i18n.t("core.codex_cmds.model_is", model=PREFIX + value),
+        proc.effort != effort and i18n.t("core.codex_cmds.effort_lowered", effort=effort, now=proc.effort)),
+        chosen={"model": PREFIX + value}, model=value, effort=proc.effort)
 
 
 def _clear(host, name, proc, message):
@@ -315,7 +323,7 @@ def info(proc):
 
 def compacted(proc, name):
     waiting = _st(proc)["compacts"]
-    return [_result(name, _compact_answer(waiting.pop(0)["text"]))] if waiting else []
+    return [_result(name, _compact_answer(waiting.pop(0)["text"]), proc=proc)] if waiting else []
 
 
 def notice(proc, name, method, params):
@@ -324,7 +332,7 @@ def notice(proc, name, method, params):
         return []
     if method == ANSWER:
         return [tuple(f) for f in params.get("facts") or []] + [_result(name, params.get("text") or "",
-                                                                         params.get("chosen"))]
+                                                                           params.get("chosen"), proc=proc)]
     return []
 
 
@@ -381,7 +389,7 @@ def response(proc, name, method, params, msg):
             proc.thread = mine["old"]
             host._flush(proc)
             why = (msg.get("error") or {}).get("message") or i18n.t("core.codex_cmds.refused")
-            return [_result(name, i18n.t("core.codex_cmds.clear_failed", why=why))]
+            return [_result(name, i18n.t("core.codex_cmds.clear_failed", why=why), proc=proc)]
         proc.session_id = str(uuid.uuid4())     # the host remembers the thread under it and reports it (session.started)
         _queue(host, name, i18n.t("core.codex_cmds.cleared"))   # after the host's session.started: in the next poll
         return None

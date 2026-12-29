@@ -68,7 +68,7 @@ import uuid
 import platforms
 from core import codexcli, codexthreads, enginesource, i18n, perms
 from hosts import (codex_cmds, codex_critic, codex_defaults, codex_items, codex_liaison, codex_life, codex_limits,
-                   codex_mcp, codex_rules, codex_set)
+                   codex_mcp, codex_rules, codex_set, codex_local)
 from hosts.codex_items import TOOL_NAMES, answer as _answer, tool as _tool, tool_result as _tool_result  # noqa: F401
 from hosts.codex_set import CONFIG, KEEP_TABLES, write_config  # noqa: F401 — their place is codex_set
 from hosts.common import existing_cwd
@@ -212,6 +212,7 @@ class CodexProcess(StreamProcess):
         self.host = None               # its host (spawn): settings for a slice (codex_rules), lines and input flushes (codex_life)
 
     def call(self, method, params):
+        codex_local.before_rpc(self, method)
         rid = self.next_id
         self.next_id += 1
         self.calls[rid] = (method, params)
@@ -465,7 +466,8 @@ class CodexHost(StreamHost):
               profile=None, about=None, agents=(), effort=None, model=None, executor_of=None, lang=None,
               minihub=False, uncommitted=None, bus=None, ui_lang=None, liaison=False, account=None, home=None,
               hub_account=None, spec=None, spec_boss=False, critic=False, critic_dirs=(), thread_map_late=False,
-              compact_main=None, **_):
+              compact_main=None, executor=False, local_executor_config=None, **_):
+        local = codex_local.policy(self.state_dir, executor, local_executor_config)
         codex_liaison.check(liaison, name=name, kind=kind)
         if self.alive(name):
             return "already running"
@@ -474,6 +476,7 @@ class CodexHost(StreamHost):
         self.end_orphans(name)   # tree.end_orphans: what its previous process left (StreamHost.spawn)
         # before any process of its own: it may refuse (OSError)
         thread = self._resume_thread(name, session_id, late=thread_map_late) if resume else None
+        codex_local.require_history(local, resume, thread)
         if critic:   # a critic (core/critic.py) reads only what it was given, never asking (hosts/codex_critic.py)
             cwd, mode = codex_critic.folder(cwd, self.state_dir, self.codex), "dontAsk"
         cwd = existing_cwd(cwd)
@@ -502,6 +505,7 @@ class CodexHost(StreamHost):
         enabled = codex_rules.features(FEATURES + tuple(codex_items.features(**session)), **session)
         cmd, window, info = codex_set.app_server(self.codex, self.state_dir, where, enabled,
                                                  self.compact_limit_of(name, compact_main))
+        cmd, window = codex_local.command(local, cmd, window, env)
         err = open(os.path.join(self.logs, f"{name}.stderr.log"), "a")
         # session files in projects get the user's umask, not the hub's closed one (core/perms.py)
         cmd = codex_critic.launch(cmd) if critic else cmd
@@ -515,6 +519,7 @@ class CodexHost(StreamHost):
         proc.info.update(info)
         proc.host = self   # the slices' seams that need the host's settings (codex_rules: permissions.auto_allow)
         proc.model, proc.effort = self.pick(model, effort)
+        codex_local.configure(proc, local, executor)
         proc.state_dir = self.state_dir   # the hub's folder: a slice's own files of the session (codex_items: subagents)
         proc.sources = session["sources"]   # the repo's settings the session reads (codex_rules: its allow rules)
         proc.account, proc.home = account, where   # the Codex account pool: its facts are this account's (codex_limits)
@@ -700,7 +705,7 @@ class CodexHost(StreamHost):
             if "error" in msg:
                 # no conversation on disk — a new thread, like claude without history; another refusal (network, sign-in,
                 # quota) must not lose the conversation: the process is terminated, the core raises the session again
-                if method == "thread/resume" and "no rollout found" in str((msg["error"] or {}).get("message")):
+                if codex_local.may_restart_missing(proc, method, msg["error"]):
                     if getattr(proc, "account", None) and os.path.abspath(getattr(proc, "home", self.home)) != \
                             os.path.abspath(self.home):
                         print(f"codex: {name}: the conversation is not found from the folder of account {proc.account} — a new thread",
@@ -723,22 +728,9 @@ class CodexHost(StreamHost):
                 proc.popen.terminate()
                 return []
             res = msg.get("result") or {}
-            proc.thread = (res.get("thread") or {}).get("id")
-            self._remember(name, proc.session_id, proc.thread)
-            info = {"host": "codex", "model": res.get("model"), "mode": "bypassPermissions", "cwd": res.get("cwd"),
-                    "effort": proc.effort, "version": None, "mcp": [], "plugins": [], "builtins": [],
-                    "backbone": [], **proc.info}
-            for more in seams("info"):
-                info.update(more(proc))
-            proc.session_info = info   # the core replaces info whole: a slice changing a field later starts from it
-            # a thread/start with sessionStartSource "clear" is /clear's new conversation (codex_cmds)
-            source = "resume" if method == "thread/resume" else (params or {}).get("sessionStartSource") or "startup"
-            facts = [("session.started", name, {"session_id": proc.session_id, "source": source}),
-                     ("session.info", name, info)]
-            for start in seams("start"):
-                start(proc)
-            self._flush(proc)
-            return facts
+            if not codex_local.accepts(proc, name, res):
+                return []
+            return self._thread_ready(name, proc, method, params, res)
         if method == "turn/start":
             proc.starting = False
             if "error" in msg:   # a turn is already running (a race with its start) — the same input as an insertion
@@ -760,6 +752,23 @@ class CodexHost(StreamHost):
             proc.refused.pop(id(params["input"]), None)
             proc.message_of.pop(id(params["input"]), None)
         return []
+
+    def _thread_ready(self, name, proc, method, params, res):
+        """A validated thread becomes visible before queued input is sent."""
+        proc.thread = (res.get("thread") or {}).get("id")
+        self._remember(name, proc.session_id, proc.thread)
+        info = {"host": "codex", "model": res.get("model"), "mode": "bypassPermissions", "cwd": res.get("cwd"),
+                "effort": proc.effort, "version": None, "mcp": [], "plugins": [], "builtins": [],
+                "backbone": [], **proc.info, **codex_local.provider_info(proc, res)}
+        for more in seams("info"):
+            info.update(more(proc))
+        proc.session_info = info
+        source = "resume" if method == "thread/resume" else (params or {}).get("sessionStartSource") or "startup"
+        facts = [("session.started", name, {"session_id": proc.session_id, "source": source}), ("session.info", name, info)]
+        for start in seams("start"):
+            start(proc)
+        self._flush(proc)
+        return facts
 
     def _again(self, name, proc, method, inp, msg):
         """A refused input goes back to the front of the queue — a race with a turn's start or end; at most RETRIES
@@ -788,6 +797,7 @@ class CodexHost(StreamHost):
             else:
                 for before in seams("before_turn"):   # the last word on what this turn/start carries (the effort…)
                     before(proc)
+                codex_local.pin(proc)
                 extra = {k: {"kind": "application", "value": v} for k, v in proc.turn_extra["additionalContext"].items()}
                 proc.call("turn/start", {"threadId": proc.thread, "input": inp,
                                          **({"model": proc.model} if proc.model else {}),   # /model (codex_cmds)
@@ -1032,7 +1042,8 @@ class MuxHost:
         return "codex" if is_codex(model) and not liaison else "stream"
 
     def spawn(self, name, session_id, **kw):
-        to = self.half(kw.get("engine"), kw.get("model"), kw.get("liaison"))
+        local = codex_local.policy(self.stream.state_dir, kw.get("executor"), kw.get("local_executor_config"))
+        to = "codex" if local else self.half(kw.get("engine"), kw.get("model"), kw.get("liaison"))
         was, old = self.where.get(name), self._h(name)
         proc = old.procs.get(name)
         if was and was != to and proc is not None and not proc.leaving:

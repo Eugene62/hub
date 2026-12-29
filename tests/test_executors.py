@@ -35,6 +35,65 @@ class Counted(dict):
 
 
 class Core(unittest.TestCase):
+    def test_short_cloud_history_waits_for_local_process_before_delivery(self):
+        name = "frontend-short-local"
+        self.run_task(name)
+        self.start(name)
+        (task,) = [d for d in self.st["delegations"].values() if d["session"] == name]
+        self.ev("session.started", name)
+        self.ev("turn.started", name, marker=task["message"])
+        self.st["sessions"][name].update(engine="codex", context=8000)
+        cfg = {"local_executors": {"enabled": True, "model": "qwen3.5-hub:latest", "context": 16384}}
+        self.ev("owner.settings", None, executors=executors.caps_from(cfg), channel="core")
+        self.actions = []
+        self.ev("message.received", None, to=name, text="urgent local work", now=True, **OWNER)
+        urgent = f"m{self.seq}"
+        self.ev("turn.stopped", name)
+        self.assertEqual(self.st["messages"][urgent]["state"], "queued")
+        self.assertFalse(any(a["do"] == "type" for a in self.actions))
+        self.ev("session.info", name, provider="ollama", model="qwen3.5-hub:latest")
+        self.assertEqual(sum(a.get("message") == urgent for a in self.actions if a["do"] == "type"), 1)
+
+    def test_local_history_migration_precedes_compaction_and_preserves_pending_input(self):
+        self.run_task("frontend-local")
+        self.start("frontend-local")
+        name = "frontend-local"
+        (task,) = [d for d in self.st["delegations"].values() if d["session"] == name]
+        self.ev("session.started", name)
+        self.ev("turn.started", name, marker=task["message"])
+        self.ev("message.received", None, to=name, text="continue the pending work", **OWNER)
+        pending = f"m{self.seq}"
+        session = self.st["sessions"][name]
+        session.update(engine="codex", context=100000, compact=True)
+        cfg = {"local_executors": {"enabled": True, "model": "qwen3.5-hub:latest", "context": 16384}}
+        self.ev("owner.settings", None, executors=executors.caps_from(cfg), channel="core")
+        self.actions = []
+        self.ev("message.received", None, to=name, text="urgent pending work", now=True, **OWNER)
+        urgent = f"m{self.seq}"
+        self.assertEqual(self.st["messages"][urgent]["state"], "queued")
+        self.assertIsNotNone(reducer.inject_refused(self.st, self.st["messages"][urgent]))
+        self.assertFalse(any(a["do"] == "type" for a in self.actions))
+        self.ev("message.received", None, to=name, text="/clear", **OWNER)
+        clear = f"m{self.seq}"
+        self.actions = []
+        self.ev("turn.stopped", name)
+        typed = [a for a in self.actions if a["do"] == "type" and a["session"] == name]
+        self.assertEqual([a["message"] for a in typed], [clear])
+        self.assertFalse(any(a["do"] == "compact" for a in self.actions))
+        self.assertEqual(self.st["messages"][pending]["state"], "queued")
+        self.assertIn("archived conversation", self.st["messages"][pending]["routing_note"])
+        self.ev("session.started", name, source="clear", session_id="local-new")
+        self.ev("session.info", name, provider="ollama", model="qwen3.5-hub:latest")
+        self.ev("turn.result", name, text="A new conversation.", turns=0, engine="ollama", is_error=False)
+        self.assertNotEqual(task["state"], "replied")
+        self.assertNotIn("local_history_migration", self.st["sessions"][name])
+        self.assertEqual(sum(a.get("message") == urgent for a in self.actions if a["do"] == "type"), 1)
+        self.assertEqual(self.st["messages"][pending]["state"], "queued")
+        self.ev("turn.started", name, marker=urgent)
+        self.ev("turn.result", name, text="Urgent work answered.", turns=1, engine="ollama", is_error=False)
+        self.ev("turn.stopped", name)
+        self.assertEqual(sum(a.get("message") == pending for a in self.actions if a["do"] == "type"), 1)
+
     def setUp(self):
         self.st, self.seq, self.actions = reducer.empty(), 0, []
         self.ev("session.requested", "hub", cwd="/h", session_id="s-hub", kind="hub", **OWNER)
@@ -1722,6 +1781,10 @@ class Core(unittest.TestCase):
         from core import reducer as r
         action = r.spawn_action(self.st["sessions"]["frontend-ci"], st=self.st)
         self.assertEqual(action.get("executor_of"), "frontend")
+        self.assertTrue(action.get("executor"))
+        self.st["sessions"]["frontend-ci"]["has_history"] = True
+        self.assertTrue(r.spawn_action(self.st["sessions"]["frontend-ci"], st=self.st)["executor"])
+        self.assertFalse(r.spawn_action(self.st["sessions"]["frontend"], st=self.st)["executor"])
         self.assertNotIn("executor_of", r.spawn_action(self.st["sessions"]["frontend"], st=self.st))
 
     def test_the_executor_note_is_in_its_system_prompt(self):

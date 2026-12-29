@@ -27,7 +27,7 @@ from core.machines import LIVE
 # getattr: a process of v1.4.0 (the stats report, the watchdog) may import this file during the update's self-check with
 # its own core.machines in memory, without SLEEP (tests/test_old_page_server)
 SLEEP = getattr(machines, "SLEEP", ("asleep", "parked", "retired"))
-from hosts import codex_critic, worktree
+from hosts import codex_critic, worktree, codex_local
 import subprocess
 
 
@@ -533,7 +533,7 @@ class Hub:
         if action.get("delay"):
             self.delayed.append((self.clock() + action["delay"], {k: v for k, v in action.items() if k != "delay"}))
             return
-        do = action["do"]
+        do, action = codex_local.prepare(self.config, action)
         if do == "owner_notice":   # a module is paused, stopped or failed to start (core/modrun.py) — to the owner
             # (or a session sleeps on an engine turned off, reducer._engine_off: whom it is about and the bot's button)
             self.record("owner.notify", None, {"title": action["title"], "text": action["text"],
@@ -626,7 +626,7 @@ class Hub:
                 specmode.write_projection(self.state_dir, name, args["spec"])
             except OSError as e:
                 print(f"hubd: spec mode of {name}: {e!r}", flush=True)
-        if do == "spawn" and args.get("resume") and self.codex_left(name, args.get("session_id")):
+        if do == "spawn" and codex_local.may_reset_history(args) and self.codex_left(name, args.get("session_id")):
             args["resume"] = False   # Claude Code starts the conversation afresh with the same --session-id
             print(f"hubd: {name} — its conversation is a Codex thread only, Claude Code starts a new one", flush=True)
         # a reply to a masked request — with the input as is; and to a reply added by a module (core.write) without a mark
@@ -820,10 +820,7 @@ class Hub:
         loop). The host that takes the session decides first: a Codex one (resumable not None) knows its own threads;
         for Claude Code — the session id in the session's Codex thread map and no Claude Code transcript of it. A hub
         that never ran Codex has no map: nothing changes for it."""
-        if callable(getattr(self.host.__class__, "resumable", None)) and \
-                self.host.resumable(name, self.state["sessions"].get(name) or {}) is not None:
-            return False
-        return codex_only(self.state_dir, name, session_id)
+        return codex_local.codex_left(self, name, session_id, codex_only)
 
     def wait_claude(self, action):
         """A new hub with no Claude Code yet (the app before «Setup» installed it, modules/setup): the host's program is a
@@ -1073,7 +1070,7 @@ class Hub:
         anew at every pass: a stat. Unlike Claude's, a hub whose session answered is held too — `hub codex logout`
         removed the file, nothing to guess. A Claude hub and the claude sessions of a mixed one (HUB_CODEX=1): never.
         True — the spawn is deferred."""
-        if not self.codex_whole() or codex_signed_in(self.state_dir, reducer.codex_active_home(self.state)):
+        if action.get("local_executor_config") is not None or not self.codex_whole() or codex_signed_in(self.state_dir, reducer.codex_active_home(self.state)):
             return False
         self.no_login(action, "Codex")
         return True

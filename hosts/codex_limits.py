@@ -90,10 +90,13 @@ def _prev(proc):
 
 
 def start(proc):
-    proc.call("account/rateLimits/read", {})
+    if not getattr(proc, "local_model", None):
+        proc.call("account/rateLimits/read", {})
 
 
 def notice(proc, name, method, params):
+    if getattr(proc, "local_model", None):
+        return []
     if method == "account/rateLimits/updated":
         snap = params.get("rateLimits") or {}
         if snap.get("limitId") not in (None, "codex"):   # another limit bucket — not the Codex subscription windows
@@ -113,6 +116,8 @@ def _auth_lost(proc, why):
 
 
 def response(proc, name, method, params, msg):
+    if getattr(proc, "local_model", None) and method == "account/rateLimits/read":
+        return []
     if method == "account/rateLimits/read":
         if "error" in msg:
             err = (msg.get("error") or {}).get("message") or ""
@@ -133,6 +138,8 @@ def _http_status(info):
 
 def result(proc, turn):
     """A Codex turn failed: the subscription limit — a text the core recognizes as a cut by a limit; no sign-in — a separate fact."""
+    if getattr(proc, "local_model", None):
+        return {"engine": "ollama", "provider": "ollama"}
     err = turn.get("error") if isinstance(turn.get("error"), dict) else None
     extra = {"engine": "codex"}
     if not err:
@@ -140,13 +147,17 @@ def result(proc, turn):
     info = err.get("codexErrorInfo")
     message = str(err.get("message") or "")
     if info in LIMIT_ERRORS:
-        now = time.time()
-        resets = [w.get("resets") for w in ((_prev(proc) or {}).get("windows") or {}).values()
-                  if isinstance(w, dict) and (w.get("resets") or 0) > now and (w.get("used") or 0) >= 1]
-        extra.update(limit=True, text=f"Codex: usage limit reached ({info})" + (f": {message}" if message else ""),
-                     **({"limit_resets": max(resets)} if resets else {}))
+        extra.update(_reached(proc, info, message))
     elif info == "unauthorized" or _http_status(info) == 401 or AUTH_TEXT.search(message):
         extra["auth_lost"] = True
     # a failure is about the process's account (reducer: _account_cut, _codex_limit); a folder not fit runs as the hub
     # row's (hosts/codex.folder), so on the pool a process always has one
     return {**extra, **_mark(proc)}
+
+
+def _reached(proc, info, message):
+    now = time.time()
+    resets = [w.get("resets") for w in ((_prev(proc) or {}).get("windows") or {}).values()
+              if isinstance(w, dict) and (w.get("resets") or 0) > now and (w.get("used") or 0) >= 1]
+    return {"limit": True, "text": f"Codex: usage limit reached ({info})" + (f": {message}" if message else ""),
+            **({"limit_resets": max(resets)} if resets else {})}

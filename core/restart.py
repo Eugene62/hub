@@ -24,7 +24,8 @@ wait for it.
 """
 import re
 
-from core import chain, coretext, cutout, enginenote, forms, guards, langdata, modrun
+from core import (chain, coretext, cutout, cutturn, enginenote, forms, guards, langdata, modrun, parking,
+                  queuebatch)
 from core.coretext import T
 from core.tools import Rejected
 
@@ -265,16 +266,30 @@ def asker(st, data, now):
     hub = st["sessions"].get(data.get("sender") or "") if data.get("channel") == "session" else None
     if not hub or hub.get("kind") != "hub" or hub["state"] not in ("busy", "dialog"):
         return []
-    # only the message that started the hub's turn: those taken in the same turn (turn_also) did not ask for a restart,
-    # nor did a notice inserted mid-turn (turn_head stays the turn's start)
-    mid = hub.get("turn_head", hub.get("turn_marker"))
+    # only what started the hub's turn: those taken in the same turn (turn_also) did not ask for a restart, nor did a
+    # notice inserted mid-turn (turn_head stays the turn's start). Of a batch of its queue in one input
+    # (core/queuebatch.py) any may have asked: the head as before, the others when they wait or are at work on
+    # a task (one that waits for the owner is woken by his answer)
+    out, head = {}, hub.get("turn_head", hub.get("turn_marker"))
+    for mid in queuebatch.with_head(st, head):
+        who = _wrote(st, mid)
+        if who and who["name"] != hub["name"] and (who.get("turn_seq") or 0) < _seq(mid):
+            from core import executors
+            waits = {"waits": True} if executors.awaits(st, who["name"], who, now) else {}
+            if mid == head or waits or _open_task(st, who["name"], ("working",)):
+                out.setdefault(who["name"], {"session": who["name"], "turn": who.get("turn_seq"), **waits})
+    return list(out.values())
+
+
+def _open_task(st, name, states=("working", "waiting-owner")):
+    """An assignment of the session without a result: it has something to continue."""
+    return any(d["session"] == name and d["state"] in states for d in st["delegations"].values())
+
+
+def _wrote(st, mid):
+    """The session that wrote message mid, or None."""
     frm = ((st["messages"].get(mid or "") or {}).get("from")) or {}
-    who = st["sessions"].get(frm.get("name") or "") if frm.get("kind") == "session" else None
-    if who and who["name"] != hub["name"] and (who.get("turn_seq") or 0) < _seq(mid):
-        from core import executors
-        waits = {"waits": True} if executors.awaits(st, who["name"], who, now) else {}
-        return [{"session": who["name"], "turn": who.get("turn_seq"), **waits}]
-    return []
+    return st["sessions"].get(frm.get("name") or "") if frm.get("kind") == "session" else None
 
 
 def awaited(st, name):
@@ -307,8 +322,7 @@ def wake(st):
         sess = st["sessions"].get(a["session"])
         if (sess and sess.get("turn_seq") == a["turn"] and sess["state"] == "idle" and sess.get("kind") != "hub"
                 and not sess.get("background") and sess["name"] not in out
-                and (a.get("waits") or any(d["session"] == sess["name"] and d["state"] in ("working", "waiting-owner")
-                                           for d in st["delegations"].values()))):
+                and (a.get("waits") or _open_task(st, sess["name"]))):
             out.append(sess["name"])
     return out
 
@@ -533,6 +547,38 @@ def lets_through(st, m):
     if ((st.get("delegations") or {}).get(m.get("delegation") or "") or {}).get("for"):
         return True
     return (st["sessions"].get(m.get("sender") or "") or {}).get("kind") == "hub"
+
+
+def held_until(st, m, now):
+    """Until when the hold keeps this queued message, or None: only at a free session (at a busy one it waits for the
+    end of the turn, at a sleeping one for the process) and only while the period lasts. For whoever shows the queue."""
+    if not cutturn.typable(m) or not holds_turns(st, now) or lets_through(st, m):
+        return None
+    sess = st["sessions"].get(m.get("session") or "") or {}
+    return turns_held_until(st, now) if sess.get("state") == "idle" and not parking.compacting(sess, now) else None
+
+
+def _held_at(st, end):
+    import datetime
+    from core.zones import zone
+    return datetime.datetime.fromtimestamp(end, zone((st.get("owner") or {}).get("tz"))).strftime("%H:%M")
+
+
+def held_word(st, m, name, ref):
+    """What `hub send` says of a message the hold keeps, or None."""
+    import time
+    from core import i18n
+    end = held_until(st, m, time.time())
+    return end and i18n.t("cli.send.restart_held", name=name, ref=ref, time=_held_at(st, end))
+
+
+def held_lines(st, name):
+    """`hub show <session>`: the line about its messages the hold keeps ([] — none)."""
+    import time
+    from core import i18n
+    now = time.time()
+    ends = [e for m in (st.get("messages") or {}).values() if m.get("session") == name and (e := held_until(st, m, now))]
+    return [i18n.t("cli.show.restart_held", count=len(ends), time=_held_at(st, ends[0]))] if ends else []
 
 
 def hold_timer(st):

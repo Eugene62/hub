@@ -130,6 +130,8 @@
 //   feed row as it is when chosen. hub.on("reaction", fn) — fn({ session, target, emoji, quote, part }) after the owner
 //   set a reaction on the page (an empty emoji took it off; part: on a selected fragment). To check:
 //   hub.capabilities.messageMenu === 1.
+//   1.53: in the phone app the page puts "‹" and the view's title over a view (addView), so every view can be left; a view
+//   that draws its own way out there says ownBack: true and gets the whole screen as before. To check: hub.capabilities.viewBack === 1.
 import { skipped } from "./unseen.js";
 import { el, icon, kit } from "./dom.js";
 import { inputBox } from "./inputbox.js";
@@ -145,6 +147,7 @@ import { messageOf } from "./feed.js";
 import { cardAt } from "./markdown.js";
 import { addMessageAction } from "./msgmenu.js";
 import { goBack } from "./swipeback.js";   // the phone app: a view goes away with the finger
+import { viewHead } from "./viewhead.js";
 
 export const SLOTS = {
   "sidebar.header": "the sidebar header: in the hub row, at the right edge",
@@ -182,6 +185,8 @@ addEventListener("hashchange", (e) => {
 
 // where "back" from a view leads: where it was entered from, else the list (ctx.close(), the phone app's swipe)
 export const viewBack = (id) => origins.get(id) || "#/sessions";
+// the phone app's header over a view: "‹" and its title, unless the view draws its own way out (viewhead.js)
+export const extHead = (id) => viewHead(views.get(id), () => viewBack(id));
 
 // navigation params: a plain object with plain values; null/undefined means no value
 function routeParams(params) {
@@ -274,7 +279,7 @@ function problem(name, text, err) {
 const api = (name, base = `/ext/${name}/`, builtIn = false) => ({
   api: S.snap?.plugin_api || "1.1",
   // what the page can do (1.28): name → version; no name means no capability (on an old core the field itself is absent)
-  capabilities: Object.freeze({ clock: 1, composerTransport: 1, composerLeading: 1, views: 1, viewToolbar: 1, openSettings: 1, receipt: 1, banner: 1, subgroups: 1, dictate: 1, sidebar: 1, inputRecord: 1, messageAt: 1, viewBadge: 1, themeOptions: 1, viewSearch: 1, cardAt: 1, asidePanel: 1, messageMenu: 1, sessionActions: 1 }),
+  capabilities: Object.freeze({ clock: 1, composerTransport: 1, composerLeading: 1, views: 1, viewToolbar: 1, openSettings: 1, receipt: 1, banner: 1, subgroups: 1, dictate: 1, sidebar: 1, inputRecord: 1, messageAt: 1, viewBadge: 1, themeOptions: 1, viewSearch: 1, cardAt: 1, asidePanel: 1, messageMenu: 1, sessionActions: 1, viewBack: 1 }),
   addView(v) {
     if (!ID.test(v.id || "")) return problem(name, t("web.ext.bad_view_id"));
     const previous = views.get(v.id);

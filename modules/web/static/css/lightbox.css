@@ -22,6 +22,10 @@
    under the caption; click on the image — as is, with scrolling, another click — fit again */
 .lb-img { max-width: calc(100vw - 128px); max-height: calc(100dvh - 128px); object-fit: contain; border-radius: var(--radius);
   background: var(--card); box-shadow: 0 12px 48px rgb(0 0 0 / 0.45); touch-action: pan-y; cursor: zoom-in; }
+.lb-img[hidden], .lb-media[hidden] { display: none; }
+.lb-media { display: grid; place-items: center; width: 100%; }
+.lb-media > video { max-width: 100%; max-height: calc(100dvh - 160px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); border-radius: var(--radius); background: #000; }
+.lb-media > audio { width: min(480px, 100%); }
 .lightbox.zoom { overflow: auto; place-items: start center; }
 .lightbox.zoom .lb-img { max-width: none; max-height: none; cursor: zoom-out; }
 .lightbox.zoom .lb-btn, .lightbox.zoom .lb-bar { position: fixed; }

@@ -108,6 +108,12 @@ class FilesSheet(
             override fun onPageFinished(view: WebView, url: String) {
                 if (url != "about:blank") spin.visibility = View.GONE   // Files' page is there
             }
+
+            // it lives in the process of the hub's page: unanswered, that process's end would be the app's
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                destroy()
+                return true
+            }
         }
         w.webChromeClient = chrome
         w.setDownloadListener { url, _, disposition, mime, _ -> download(url, disposition, mime) }

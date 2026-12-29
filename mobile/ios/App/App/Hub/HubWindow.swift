@@ -80,8 +80,17 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     private var pageGround: UIColor?
     private var shellGround: UIColor = .black
 
+    /// The proxy's launch secret as the page's cookie has it (admit).
+    private var secret: String?
+    /// The pages quiet while the proxy's ports are closed.
+    private lazy var hush = PageHush(web.configuration.userContentController)
+    private var unasked = false
+    /// A page that may not ask although the ports listen: the window goes anew (the plugin).
+    var onMute: ((String) -> Void)?
+
     init(hub: Hub) {
         self.hub = hub
+        secret = hub.launchSecret
         hubs = hub.hubs
         origins = HubOrigins(web: hub.web, files: hub.files)
         super.init(nibName: nil, bundle: nil)
@@ -195,9 +204,18 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         // the window's own screen until the page is there (connecting, loading, why it stopped): over all of it, the status
         // bar's and the home indicator's places too, on the skeleton's ground (shell/skeleton.json: the page's own)
         loading = LoadingView(name: hub.name.isEmpty ? hub.id : hub.name, background: SkeletonView.ground)
-        loading.onRetry = { [weak self] in self.map { $0.onRetry?($0.hub.id) } }
+        loading.onRetry = { [weak self] in self?.tryAgain() }
         loading.onBack = { [weak self] in self?.close("back") }
-        loading.onCover = { [weak self] in self?.parent?.setNeedsStatusBarAppearanceUpdate() }
+        loading.onCover = { [weak self] in
+            guard let self else { return }
+            parent?.setNeedsStatusBarAppearanceUpdate()
+            if !loading.covering, loading.stage != .ready, let to = wanted { show(to) }   // (.ready: staged)
+        }
+        loading.onStage = { [weak self] was in self?.staged(from: was) }
+        staged(from: loading.stage)   // the first wait began with the screen
+        #if DEBUG
+        e2eReload()
+        #endif
         loading.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(loading)
         NSLayoutConstraint.activate([
@@ -382,8 +400,15 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     #endif
     private(set) var loading: LoadingView!
     var onRetry: ((String) -> Void)?
+    /// The page's process hangs: the window goes anew (the plugin), at its `place`. By itself only as `mayGoAnew` says: once,
+    /// until a page came (`onThere`); by "Try again" always.
+    var onHung: ((String) -> Void)?
+    var mayGoAnew: ((String) -> Bool)?
+    var onThere: ((String) -> Void)?
     /// The page's process ended while the window was hidden: the plugin ends the window (it is not brought back unseen).
     var onGone: ((String) -> Void)?
+    /// The page is about to be brought back into this window (PageRestore): its document may come from the phone again.
+    var onBringBack: ((String) -> Void)?
     /// The phone's hubs for the strip's list: given again each time the shell shows the window — a hub added meanwhile may
     /// bring the strip back (the page's last answer decides it again).
     var hubs: [Hub.Entry] {
@@ -402,6 +427,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
             #endif
             return
         }
+        guard issued else { return }
         if hub.direct, loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) != LinkPolicy.origin(hub.web) {
             loading.ready()   // a hub by address: its sign-in page is another origin; the window shows it
             return
@@ -420,14 +446,25 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
                 + "(document.querySelector('meta[name=viewport]') || {}).content || '', "
                 + "document.documentElement.classList.contains('app-switch'), "
                 + "(document.querySelector('meta[name=hub-app-switcher]') || {}).content || ''])"
+            let seen = restore.finished(navigation)
             webView.evaluateJavaScript(js) { [weak self] v, _ in
                 guard let self, let s = v as? String, let a = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
                       a.count == 4, (a[0] as? Int ?? 0) > 0 else { return }
                 self.edges(!Self.onMac && (a[1] as? String ?? "").contains("viewport-fit=cover"))
                 self.strip(pageHasHubs: a[2] as? Bool == true, pageSwitches: Self.pageMenus && (a[3] as? String) == "page")
-                guard self.loading.stage == .loading else { return }
+                guard self.loading.stage == .loading, self.restore.current(seen) else { return }   // else a page already replaced
                 self.loading.waitingState()
-                self.waitForState(since: Date())
+                #if DEBUG
+                // e2e (HUB_E2E_HANGS = the stand's folder): the page's process hangs with its files in, its state not yet; as
+                // many pages in a row as the mark `hang-now` has signs
+                if let mark = ProcessInfo.processInfo.environment["HUB_E2E_HANGS"].map({ $0 + "/hang-now" }),
+                   let left = try? String(contentsOfFile: mark, encoding: .utf8), !left.isEmpty {
+                    try? String(left.dropLast()).write(toFile: mark, atomically: true, encoding: .utf8)
+                    NSLog("HubE2E the page's process hangs now")
+                    webView.evaluateJavaScript("for (;;) {}")
+                }
+                #endif
+                self.lookForState(gen: self.waitGen, since: Date())
             }
         }
         #if DEBUG
@@ -439,8 +476,6 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         #endif
     }
 
-    /// How long the hub's first state may take after its page (a big hub's is megabytes through the channel).
-    static let stateFor: TimeInterval = 45
     /// The page's own mark of its first state: "ok" — the list is drawn from the hub's first snapshot (html[data-snap]
     /// is "1"; the connection mark goes on earlier, when the stream opens, seconds before the snapshot on a big hub);
     /// a page that has the attribute but not its value yet is still waiting ("wait", or "off" — the stream failed and
@@ -473,20 +508,92 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         + " if (r.dataset.snap === '1') return true; const k = document.getElementById('sk-list');"
         + " return !!k && k.getClientRects().length > 0 && getComputedStyle(k).opacity === '1'; })()"
 
-    /// The window's ground stays until the page has drawn its first screen (then the page's skeleton shows), the watch
-    /// until the page shows the hub's state, not only its files; in stateFor — why not.
-    private func waitForState(since: Date) {
-        guard loading.stage == .state else { return }
-        web.evaluateJavaScript("[" + Self.stateProbe + ", " + Self.drawnProbe + "]") { [weak self] v, _ in
-            guard let self, self.loading.stage == .state else { return }
+    // ---- the wait for the page, as the app counts it (PageWait)
+
+    private var wait = PageWait()
+    private var waitGen = 0
+    private var hung = false   // the page's process answers nothing
+    /// When the window began its last load of the page: a failure of one before it is no news.
+    private(set) var loadBegan: TimeInterval = 0
+    /// ... and it was asked for (after the cookie): a document that comes before is of the load it replaces.
+    private var issued = true
+    private var starts = 0
+
+    /// Somebody waits: the window is on the screen, the app in front. A hidden window's page lets its stream go after a while.
+    var waitedFor: Bool { view.window != nil && UIApplication.shared.applicationState != .background }
+
+    /// The loading screen's stage changed: a load begins (of the wait under way, or a new one), or nobody waits any more.
+    private func staged(from was: LoadingView.Stage) {
+        switch loading.stage {
+        case .state: return
+        case .connecting, .loading:
+            if was == .ready || was == .failed { wait = PageWait() } else { wait.again() }
+            waitGen += 1
+            lookAtWait(gen: waitGen)
+        case .ready, .failed:
+            waitGen += 1
+            NSLog("HubTiming the page answered within %d ms, %d ms before its document", Int(wait.longest * 1000), Int(wait.longestBefore * 1000))
+            guard loading.stage == .ready else { return }
+            if let to = wanted { show(to) }   // (else shown as the screen went)
+            onThere?(hub.id)
+        }
+    }
+
+    private func lookAtWait(gen: Int) {
+        guard gen == waitGen else { return }
+        let asked = loading.stage != .connecting
+        if asked {   // an error is an answer too: a process that is gone hangs no load
+            web.evaluateJavaScript("1") { [weak self] _, _ in if let self, gen == self.waitGen { self.wait.answered() } }
+        }
+        let looked = ProcessInfo.processInfo.systemUptime
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, gen == waitGen else { return }
+            switch wait.look(after: ProcessInfo.processInfo.systemUptime - looked, shown: waitedFor, asked: asked, state: loading.stage == .state) {
+            case .nothing: break
+            case .offer: loading.offer()
+            case .hung: return hangs()
+            case .over:
+                NSLog("HubWindow state not in %d s", Int(PageWait.stateFor))
+                return loading.failed("state")
+            }
+            lookAtWait(gen: gen)
+        }
+    }
+
+    #if DEBUG
+    /// e2e (HUB_E2E_HANGS = the stand's folder): the page reloads itself, the app in front, at the mark `reload-now`.
+    private func e2eReload() {
+        guard let mark = ProcessInfo.processInfo.environment["HUB_E2E_HANGS"].map({ $0 + "/reload-now" }) else { return }
+        if (try? FileManager.default.removeItem(atPath: mark)) != nil { web.evaluateJavaScript("location.reload()") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.e2eReload() }
+    }
+    #endif
+
+    /// The page's process hangs: the hub opens anew by itself, once; the next time the window says so.
+    private func hangs() {
+        hung = true
+        let anew = mayGoAnew?(hub.id) == true
+        NSLog("HubWindow the page's process hangs: %@", anew ? "the hub opens anew" : "said")
+        if anew { onHung?(hub.id) } else { loading.failed("hung") }
+    }
+
+    /// The window's ground stays until the page has drawn its first screen (then the page's skeleton shows), the looks go on
+    /// until the page shows the hub's state, not only its files (or PageWait ends the wait).
+    private func lookForState(gen: Int, since: Date) {
+        guard gen == waitGen, loading.stage == .state else { return }
+        web.evaluateJavaScript("[" + Self.stateProbe + ", " + Self.drawnProbe + ", " + PageRestore.deadProbe + "]") { [weak self] v, _ in
+            guard let self, gen == self.waitGen, self.loading.stage == .state else { return }
             let a = v as? [Any] ?? []
             let s = a.first as? String ?? ""
+            // a script of the page's was lost: told only a moment after the page's end (didFinish), so looked for here
+            if a.count > 2, a[2] as? Bool == true, self.restore.loadedDead() { return }   // on its way once more
             if a.count > 1, a[1] as? Bool == true, self.loading.covering { self.loading.drawn() }   // once: the ground goes
             // "cached": the hub as last seen, drawn from the page's own store while its stream is on its way (appcache.js)
             // "signin": the hub's own sign-in form (its page's password) — shown, nothing to wait for
             if s == "ok" || s == "old" || s == "cached" || s == "signin" {
                 NSLog("HubTiming state %d ms", Int(Date().timeIntervalSince(since) * 1000))
                 self.loading.ready()
+                self.restore.afresh()
                 self.refreshEdge()
                 #if DEBUG
                 // e2e (HUB_E2E_FILES_LINK): a link into Files as the page makes them (target=_blank), big and on top —
@@ -500,13 +607,10 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
                         + " document.body.append(a); return 1; })()")
                 }
                 #endif
-            } else if Date().timeIntervalSince(since) > Self.stateFor {
-                NSLog("HubWindow state not in %d s (%@)", Int(Self.stateFor), s)
-                self.loading.failed("state")
             } else {
                 // looked at often until the first screen is drawn (the ground is over it), then as before
                 let next: TimeInterval = self.loading.covering ? 0.05 : 0.25
-                DispatchQueue.main.asyncAfter(deadline: .now() + next) { [weak self] in self?.waitForState(since: since) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + next) { [weak self] in self?.lookForState(gen: gen, since: since) }
             }
         }
     }
@@ -533,8 +637,16 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
                 source: "Object.defineProperty(window,'__hubAppColor',{value:\(Self.quote(color.hex)),writable:false});",
                 injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
+        c.addUserScript(WKUserScript(source: PageRestore.deadMark, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         c.addUserScript(WKUserScript(source: Fold.write(fold, guardTop: true), injectionTime: .atDocumentStart,
                                      forMainFrameOnly: true, in: Self.foldWorld))
+        #if DEBUG
+        // e2e: a page that asks its hub ten times a second, whatever it does otherwise
+        if ProcessInfo.processInfo.environment["HUB_E2E_ASKS_OFTEN"] == "1" {
+            c.addUserScript(WKUserScript(source: "setInterval(() => fetch('/api/setup?full=0&often=1').catch(() => 0), 100);",
+                                         injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        #endif
     }
 
     /// The page's one channel to the window: a press of its own switcher (pageAsked). Held weakly: the controller of
@@ -555,23 +667,60 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
         return q
     }
 
-    /// The page: loaded (again after "Try again").
-    func start() {
+    /// "Try again", also over a load still on its way: the load anew, at the same place. A page whose process hangs lets no
+    /// load in: known to, or not answering in PageHush.answerIn, it is given up with its window, the hub opens anew. (An error
+    /// is an answer: the process is gone, a load starts another.)
+    private func tryAgain() {
+        if hung { onHung?(hub.id); return }
+        loadBegan = ProcessInfo.processInfo.systemUptime
+        restore.startOver()   // the watch of the load it replaces ends
+        loading.retried()
+        wait = PageWait()
+        guard web.url != nil else { onRetry?(hub.id); return }   // no page yet: nothing to hang
         loading.loading()
-        guard let secret = hub.launchSecret else {
-            load(hub.start)
+        var asked = true
+        let over = { [weak self] (answers: Bool) in
+            guard asked, let self, self.web.navigationDelegate != nil else { return }   // (nil: the window ended meanwhile)
+            asked = false
+            if answers { self.onRetry?(self.hub.id) } else { self.onHung?(self.hub.id) }
+        }
+        web.evaluateJavaScript("1") { _, _ in over(true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + PageHush.answerIn) { over(false) }
+    }
+
+    /// The page: loaded (again after "Try again": the hub's page itself, then where the one before it was — an address that
+    /// differs in its # only would load nothing).
+    func start() {
+        let again = restore.lastPage != nil, start = again ? hub.web : hub.start
+        if again { wanted = place }
+        loadBegan = ProcessInfo.processInfo.systemUptime
+        issued = false
+        starts += 1
+        let mine = starts
+        web.stopLoading()
+        loading.loading()
+        restore.startOver()
+        if again { restore.watchAnew() }
+        guard let secret else {
+            load(start)
             return
         }
+        admit(secret) { [weak self] in
+            guard let self, mine == self.starts else { return }   // else a newer load goes instead
+            self.load(start)
+        }
+    }
+
+    /// The page's cookie takes the proxy's launch secret, then `then`.
+    func admit(_ secret: String, then: @escaping () -> Void) {
+        self.secret = secret
         // the proxy's launch secret, in this hub's own cookie store, for 127.0.0.1 (both its ports) — before the first
         // request
         var p: [HTTPCookiePropertyKey: Any] = [.domain: "127.0.0.1", .path: "/", .name: ProxyRules.cookie, .value: secret,
                                                HTTPCookiePropertyKey("HttpOnly"): "TRUE"]
         p[.sameSitePolicy] = HTTPCookieStringPolicy.sameSiteStrict
         guard let cookie = HTTPCookie(properties: p) else { return close("failed") }
-        web.configuration.websiteDataStore.httpCookieStore.setCookie(cookie) { [weak self] in
-            guard let self else { return }
-            self.load(self.hub.start)
-        }
+        web.configuration.websiteDataStore.httpCookieStore.setCookie(cookie, completionHandler: then)
     }
 
     private var safeEdges: [NSLayoutConstraint] = []
@@ -589,12 +738,38 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     /// The page already here, to a session or its question (a push's tap while this hub is open): the page's own hash
     /// change, nothing reloaded.
     func go(_ to: String) {
-        guard LinkPolicy.matches(to, #"^s/[A-Za-z0-9._-]{1,80}(/q\d{1,9})?$"#) else { return }
-        web.evaluateJavaScript("location.hash = " + Self.quote("#/" + to))
+        guard LinkPolicy.matches(to, Self.chats) else { return }
+        if loading.stage != .ready { wanted = to } else { restore.asks(to) }
+        if !loading.covering { show(to) }   // else its page is on its way: goes there as the screen goes, nothing loaded twice
+    }
+    /// The page goes there; once it did, the place is the page's own (lastPage), and the person may move on from it.
+    private func show(_ to: String) {
+        web.evaluateJavaScript("location.hash = " + Self.quote("#/" + to)) { [weak self] _, error in
+            if let self, error == nil, wanted == to { wanted = nil }
+        }
+    }
+    /// Where a push or a link last asked to go while the page was on its way, until the page went there: for "Try again".
+    private var wanted: String?
+    /// Where the hub is to open when this window loads or goes anew: the chat asked for, else the one its page was at; nil — at
+    /// its start.
+    var place: String? { wanted ?? (restore.lastPage == nil ? hub.to : restore.lastPage?.fragment.flatMap(Self.chat)) }
+    /// The chat of a page's #route ("/s/maps", "/s/maps/q12"); nil — another place.
+    static func chat(_ route: String) -> String? {
+        let to = route.hasPrefix("/") ? String(route.dropFirst()) : route
+        return LinkPolicy.matches(to, chats) ? to : nil
+    }
+    private static let chats = #"^s/[A-Za-z0-9._-]{1,80}(/q\d{1,9})?$"#
+
+    /// The page is there: its screen goes.
+    func pageShown() {
+        loading.ready()
+        restore.afresh()
+        refreshEdge()
     }
 
     private func load(_ s: String) {
         guard let u = URL(string: s) else { return }
+        issued = true
         web.load(URLRequest(url: u))
     }
 
@@ -695,6 +870,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     /// request of theirs goes to the loopback ports (the proxy lost one of them, HubViewPlugin.lost).
     func halt() {
         closeFiles()
+        waitGen += 1
         restore.forgetAll()   // nothing is brought back into a window whose proxy is gone
         web?.navigationDelegate = nil   // the blank below goes without the page's navigation policy
         web?.uiDelegate = nil
@@ -796,6 +972,7 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     func shownAgain() {
         closedWhy = nil
         parent?.setNeedsStatusBarAppearanceUpdate()   // its icons for its ground (HubBridgeController.childForStatusBarStyle)
+        checkAsks()
     }
 
     /// The page's colour for the bars' places, or the window's own when it says none (or a translucent one).
@@ -825,6 +1002,8 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
             host?.setNeedsStatusBarAppearanceUpdate()
         }
         if Self.pageMenus { web?.configuration.userContentController.removeScriptMessageHandler(forName: "hubSwitch", contentWorld: .page) }
+        waitGen += 1
+        restore.forgetAll()
         web?.stopLoading()
         web?.navigationDelegate = nil
         web?.uiDelegate = nil
@@ -904,12 +1083,14 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard webView !== web || issued else { return }
         // the hub as last seen (appcache.js) is drawn by the page's own script, long before its load — which waits for
         // every picture and icon through the channel: the loading screen goes as soon as the page has drawn it
         if webView === web, loading.stage == .loading, LinkPolicy.origin(webView.url?.absoluteString) == LinkPolicy.origin(hub.web) {
-            keptShown(since: Date())
+            keptShown(gen: waitGen, since: Date())
         }
         restore.committed(webView, navigation)
+        if webView === web, !restore.emptying { wait.landed() }   // after it: a page that reloaded itself begins its wait there
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -919,25 +1100,56 @@ final class HubWindow: UIViewController, WKNavigationDelegate, WKUIDelegate,
     /// How long the page's kept screen is looked for before its load (then the load decides).
     static let keptFor: TimeInterval = 15
 
-    private func keptShown(since: Date) {
-        guard loading.stage == .loading, Date().timeIntervalSince(since) < Self.keptFor else { return }
+    private func keptShown(gen: Int, since: Date) {
+        guard gen == waitGen, loading.stage == .loading, !restore.emptying, Date().timeIntervalSince(since) < Self.keptFor else { return }
         web.evaluateJavaScript(Self.keptProbe) { [weak self] v, _ in
-            guard let self, self.loading.stage == .loading else { return }
+            guard let self, gen == self.waitGen, self.loading.stage == .loading, !self.restore.emptying else { return }
             if v as? Bool == true {
                 NSLog("HubTiming kept screen %d ms", Int(Date().timeIntervalSince(since) * 1000))
                 self.loading.ready()
+                self.restore.afresh()
                 self.refreshEdge()
             } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.keptShown(since: since) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.keptShown(gen: gen, since: since) }
             }
         }
     }
 
+    /// The app is leaving, its proxy's ports close next: the pages ask for nothing first, then `then`.
+    func quiet(then: @escaping () -> Void) {
+        restore.quieted()
+        hush.hush([web, filesWeb].compactMap { $0 }, then: then)
+    }
+    func quietNow() {
+        restore.quieted()
+        hush.hushNow()
+    }
+    /// The pages are kept quiet now: a load turned down waits for the return.
+    var isQuiet: Bool { hush.on }
+
     /// The app left the front, its proxy closed its listeners (the plugin tells): a page that dies now waits.
     func unreachable() { restore.unreachable() }
 
-    /// The app is back in front and the proxy listens again: a page lost meanwhile is brought back now.
-    func revive() { restore.revive() }
+    /// The app is back in front and the proxy listens again: the pages may ask, one lost meanwhile is brought back now, one
+    /// that lived through it shows that it asks again.
+    func revive() {
+        if hush.on { unasked = true }
+        hush.lift()
+        restore.revive()
+        checkAsks()
+    }
+
+    /// The page on the screen shows that it asks again; a hidden window's, when it is shown (iOS may keep it still till then).
+    /// The hub's page only: a picture or a file of the hub's opened in the window runs no script and asks for nothing.
+    private func checkAsks() {
+        guard unasked, view.window != nil else { return }
+        unasked = false
+        guard let web, !restore.emptying, loading.stage == .ready,
+              LinkPolicy.origin(web.url?.absoluteString) == LinkPolicy.origin(hub.web),
+              LinkPolicy.isPage(web.url?.absoluteString) else { return }
+        hush.check(web, still: { [weak self] in self.map { $0.loading.stage == .ready && !$0.restore.emptying } ?? false },
+                   refused: { [weak self] in self.map { $0.onMute?($0.hub.id) } })
+    }
 
     /// A page address a window of a hub by address follows: any http or https one (a browser tab's way).
     static func isWebUrl(_ url: String?) -> Bool { url?.hasPrefix("http://") == true || url?.hasPrefix("https://") == true }

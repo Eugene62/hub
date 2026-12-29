@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import path from "node:path";
@@ -190,4 +191,11 @@ test("the address field takes what addressOrigin takes: no browser check of its 
   assert.doesNotMatch(field, /type: "url"/);
   assert.match(field, /inputmode: "url"/, "the URL keyboard stays");
   assert.equal(addressOrigin("hub.example.test"), "https://hub.example.test");
+});
+
+test("the sheet's Close is seen, a finger's size, not only found by a keyboard", () => {
+  const css = fs.readFileSync(new URL("../shell/index.html", import.meta.url), "utf8");
+  const rule = /\.sheet-close \{([^}]*)\}/.exec(css)[1];
+  assert.doesNotMatch(rule, /opacity:\s*0/);
+  assert.match(rule, /min-height:\s*44px/);
 });

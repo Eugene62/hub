@@ -180,9 +180,7 @@
     display: grid; place-items: center; font: 600 15px/1 var(--font); color: var(--t1); }
   .sheet-link { display: flex; align-items: center; gap: 12px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
   .sheet-link > .ic:first-child { color: var(--t2); }
-  .sheet-close { position: absolute; top: 8px; inset-inline-end: 8px; padding: 8px 12px; font-size: 15px; color: var(--primary);
-    opacity: 0; }
-  .sheet-close:focus-visible { opacity: 1; }
+  .sheet-close { position: absolute; top: 12px; inset-inline-end: 8px; min-height: 44px; padding: 8px 12px; font-size: 15px; color: var(--primary); }
   @keyframes sheet-in { from { transform: translateY(100%); } }
   @keyframes sheet-out { to { transform: translateY(100%); } }
 

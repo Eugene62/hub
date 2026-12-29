@@ -43,3 +43,5 @@
   box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 25%, transparent); }
 .flow-seek::-moz-range-thumb { width: 10px; height: 10px; border: 0; border-radius: 50%; background: var(--primary); }
 .flow-seek:hover::-webkit-slider-thumb, .flow-seek:active::-webkit-slider-thumb { width: 14px; height: 14px; }
+/* the phone app: the page's header over the view says its name (js/viewhead.js) */
+@media (max-width: 760px) { html.in-app .flow-bar h2 { display: none; } }

@@ -80,6 +80,12 @@ function row(name, sub, own, ex, d, tags = [], title = "") {
     if (title) tag.title = title;
     what.append(tag);
   }
+  if (calls(own) + calls(ex)) {   // a phone has no column of counts: they are named under the skill (css/phone-settings.css)
+    const line = el("span", "kit-calls");
+    if (calls(own)) line.append(el("span", null, t("web.kit.how_tool", { count: calls(own) })));
+    if (calls(ex)) line.append(el("span", null, `${t("web.kit.executors_how")} ${calls(ex)}`));
+    what.append(line);
+  }
   const n = el("span", "kit-n", d.used.executors_count ? `${none(calls(own))}, ${none(calls(ex))}` : none(calls(own)));
   n.title = [how(own), d.used.executors_count && ex ? t("web.kit.executors_how") + "\n" + how(ex) : ""].filter(Boolean).join("\n\n");
   const last = el("span", "kit-last", lastText(own, ex, d));

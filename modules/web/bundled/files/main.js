@@ -243,7 +243,7 @@ function paint() {
   if (!root) return;
   if (!parts) {
     parts = { side: el("nav", "flib-side"), main: el("section", "flib-main"), head: el("div", "flib-top"),
-      tabs: el("div"), notes: el("div", "flib-notes"), body: el("div", "flib-body"), sentinel: el("div", "flib-more") };
+      tabs: el("div", "flib-filters"), notes: el("div", "flib-notes"), body: el("div", "flib-body"), sentinel: el("div", "flib-more") };
     parts.side.setAttribute("aria-label", hub.t("web.library.groups"));
     parts.main.append(parts.head, parts.tabs, parts.notes, parts.body, parts.sentinel);
     root.replaceChildren(parts.side, parts.main);
@@ -257,10 +257,13 @@ function paint() {
   const g = data?.groups;
   parts.side.replaceChildren(...groupList(g));
   const title = el("h2", "flib-title", hub.t("web.library.title"));
-  parts.head.replaceChildren(exitButton("flib-back", "back", hub.t("web.menu.back")), title, groupSelect(g), typed?.node || "",
+  parts.head.replaceChildren(exitButton("flib-back", "back", hub.t("web.menu.back")), title, typed?.node || "",
     headTools(), exitButton("flib-close", "close", hub.t("web.library.close_viewer")));
-  // no "All 0" before the count; a new query keeps the last counts while it is asked
-  parts.tabs.replaceChildren(waiting() && !data?.counts ? "" : lib.tabs(hub, data?.counts, q.type, (k) => setQ("type", k)));
+  // no "All 0" before the count; a new query keeps the last counts while it is asked. The group choice (a phone's) stands in
+  // one row with the tabs
+  const at = parts.tabs.querySelector(".flib-tabs")?.scrollLeft || 0;   // the row stays where it was scrolled
+  parts.tabs.replaceChildren(groupSelect(g), waiting() && !data?.counts ? "" : lib.tabs(hub, data?.counts, q.type, (k) => setQ("type", k)));
+  if (at) parts.tabs.querySelector(".flib-tabs")?.scrollTo({ left: at });
   parts.notes.replaceChildren(...notes());
   const shown = status() || grid();
   if (parts.body.firstChild !== shown || parts.body.childNodes.length !== 1) parts.body.replaceChildren(shown);
@@ -288,7 +291,7 @@ function grid() {
 export default function register(h) {
   hub = h;   // its styles come with the manifest ("css"): on the page before the first draw
   hub.addView({
-    id: "files", title: hub.t("web.library.title"), subtitle: hub.t("web.library.hint"), icon: "dir",
+    id: "files", title: hub.t("web.library.title"), subtitle: hub.t("web.library.hint"), icon: "dir", ownBack: true,
     search: { placeholder: hub.t("web.library.search"), query(text) { setQ("q", text.trim()); } },
     render(r) {
       if (root !== r) {

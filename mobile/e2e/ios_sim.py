@@ -24,6 +24,8 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import macroom  # noqa: E402
 MOBILE = os.path.dirname(HERE)
 CORE = os.path.dirname(MOBILE)
 ROUTE = "abcdefghijklmnopqrstuvwxyz"
@@ -52,8 +54,9 @@ class Run:
         self.only, self.ui_timeout = only, ui_timeout   # a run of the first steps only (the rest stop it)
         self.repeats = 1
         self.variants = [""]   # the page as it is; "cv" — with content-visibility on the feed's rows (perf.js)
-        self.tmp = tempfile.mkdtemp(prefix="hub-ios-e2e-")
+        self.tmp = tempfile.mkdtemp(prefix=macroom.NAME)
         self.procs, self.results, self.udid = {}, [], None
+        macroom.remember_me(self.tmp)
 
     def sh(self, cmd, timeout=600, check=False, env=None, cwd=None):
         r = subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True, text=True, timeout=timeout,
@@ -66,6 +69,7 @@ class Run:
         logf = open(os.path.join(self.tmp, f"{name}.log"), "w")
         self.procs[name] = subprocess.Popen(args, cwd=CORE, env={**os.environ, **(env or {})}, stdout=logf,
                                             stderr=subprocess.STDOUT)
+        macroom.remember(self.tmp, self.procs[name].pid, args)
 
     def stop(self, name):
         p = self.procs.pop(name, None)
@@ -148,6 +152,9 @@ class Run:
     # ---- the simulator and the app
 
     def build(self):
+        self.leftovers()
+        macroom.leftovers(self.log, mine=self.tmp)
+        macroom.enough(self.log)
         dd = os.path.join(self.tmp, "dd")
         r = self.sh(f"xcodebuild build-for-testing -project App.xcodeproj -scheme AppUITests "
                     f"-destination 'generic/platform=iOS Simulator' -derivedDataPath {dd} "
@@ -188,8 +195,7 @@ class Run:
         return gone
 
     def simulator(self):
-        self.leftovers()
-        device =(f"com.apple.CoreSimulator.SimDeviceType.{self.device}", DEVICE[1]) if self.device else DEVICE
+        device = (f"com.apple.CoreSimulator.SimDeviceType.{self.device}", DEVICE[1]) if self.device else DEVICE
         r = self.sh(["xcrun", "simctl", "create", f"hub-e2e-{int(time.time())}", *device], check=True)
         self.udid = r.stdout.strip().splitlines()[-1]
         self.sh(["xcrun", "simctl", "boot", self.udid], check=True)
@@ -200,21 +206,24 @@ class Run:
     def ui(self, test):
         if self.only and test not in self.only:
             raise StopIteration(test)
-        t0 = time.time()
+        t0, ran = time.time(), os.path.join(self.tmp, "ran")   # its logs and results: tens of megabytes a step, kept by nobody
         try:
             # one device for all the steps (a parallel run would clone it: the pairing, the pushes elsewhere)
             r = self.sh(["xcodebuild", "test-without-building", "-xctestrun", self.xctestrun, "-destination",
-                         f"id={self.udid}", "-parallel-testing-enabled", "NO", f"-only-testing:AppUITests/HubE2E/{test}"],
+                         f"id={self.udid}", "-parallel-testing-enabled", "NO", f"-only-testing:AppUITests/HubE2E/{test}",
+                         "-derivedDataPath", ran],
                         env={**self.links(), "TEST_RUNNER_HUB_E2E_DIR": self.tmp,
                              **getattr(self, "env_extra", {})}, timeout=self.ui_timeout)
         except subprocess.TimeoutExpired:
             self.check(f"ui {test}", False, f"no answer in {self.ui_timeout} s")
             self.leave(test)   # what the app said and showed meanwhile: a step that hangs says nothing else
             raise
-        self.log(f"ui {test}: {round(time.time() - t0)} s")
+        finally:
+            shutil.rmtree(ran, ignore_errors=True)
+        self.log(f"ui {test}: {round(time.time() - t0)} s, {macroom.say(macroom.free())}")
         ok = r.returncode == 0 and "** TEST EXECUTE SUCCEEDED **" in r.stdout
         failures = [l.strip() for l in (r.stdout + r.stderr).splitlines()
-                    if "HubE2E.swift:" in l or "XCTAssert" in l or "error:" in l][:12]
+                    if "E2E.swift:" in l or "XCTAssert" in l or "error:" in l][:12]
         self.check(f"ui {test}", ok, " | ".join(failures)[:1500] or (r.stdout + r.stderr)[-1500:])
         for l in r.stdout.splitlines():   # a test's own measures ("HUBE2E …")
             if l.startswith("HUBE2E "):
@@ -422,6 +431,48 @@ class Run:
         self.check("download from Files: the file came", os.path.isdir(downloads), downloads)
         left = [os.path.join(d, n) for d, _, fs in os.walk(downloads) for n in fs]
         self.check("download from Files: no file left after the share sheet", not left, str(left)[:500])
+        self.ways_out()
+
+    def ways_out(self):
+        """What opens over a chat and how it is left (WaysOutE2E.swift): a session with a picture it sent, a document, a page
+        that fills the screen, and a file gone since; a card that names the picture among its files."""
+        import struct
+        import zlib
+        state = os.path.join(self.tmp, "state")
+        docs, att = os.path.join(self.tmp, "docs"), os.path.join(state, "attachments", "ways")
+        os.makedirs(docs, exist_ok=True)
+        os.makedirs(att, exist_ok=True)
+        open(os.path.join(docs, "plan.md"), "w").write("# Plan\n\n" + "A long line of the plan.\n\n" * 60)
+        open(os.path.join(docs, "full.html"), "w").write(
+            "<meta name=viewport content='width=device-width'><style>body{margin:0}div{position:fixed;inset:0;"
+            "background:#246;color:#fff;padding:40px}</style><div>Full screen</div>")
+        part = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))  # noqa: E731
+        picture = os.path.join(att, "after.png")
+        with open(picture, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", 300, 200, 8, 2, 0, 0, 0))
+                    + part(b"IDAT", zlib.compress((b"\0" + b"\x30\x80\xe0" * 300) * 200)) + part(b"IEND", b""))
+        sys.path.insert(0, CORE)
+        from core import journal
+        j, who = journal.Journal(os.path.join(state, "journal.jsonl")), "ways-out"
+        owner, by = {"channel": "cli", "owner": True}, {"channel": "session", "owner": False, "sender": "ways-out"}
+        j.append("session.requested", who, {"session_id": "s-wo", "cwd": docs, **owner})
+        j.append("session.started", who, {"session_id": "s-wo"})
+        m = j.append("message.received", None, {"to": who, "text": "show it", **owner})
+        j.append("turn.started", who, {"marker": f"m{m['seq']}"})
+        j.append("owner.file", None, {"path": picture, "caption": None, **by})
+        for name in ("plan.md", "full.html", "gone.md"):   # a sent document opens its source in Files; the last has none
+            j.append("owner.file", None, {"path": os.path.join(att, name), "source": os.path.join(docs, name), "caption": None, **by})
+        j.append("permission.requested", who, {"request_id": "r-wo", "tool": "AskUserQuestion", "interactive": True, "input": {"questions": [
+            {"question": "Which one?", "multiSelect": False, "options": [{"label": "One", "description": "a"}, {"label": "Two", "description": "b"}]}]}})
+        self.ui("test48dWaysOut")
+        # the page's own password, not the gate of fakehub: its real form comes through the channel
+        env = {"HUB_CONFIG_DIR": os.path.join(self.tmp, "cfg"), "HUB_STATE_DIR": state}
+        lock = lambda code: self.sh([PY, "-c", f"from core import pagepass; {code}"], cwd=CORE, env=env, check=True)  # noqa: E731
+        lock("pagepass.set_password('made-up-password-1')")
+        try:
+            self.ui("test48eSignInHasAWayToTheHubs")
+        finally:
+            lock("pagepass.take_off()")
 
     def vault_py(self, code):
         """Python of the stand's hub (its state, settings and pylib) — the vault as its page process opens it."""
@@ -463,14 +514,17 @@ class Run:
         self.check("secret card: no log or journal holds the value", not holders, str(holders)[:500])
 
     def window_probe(self):
-        """The hub's window as the page sees it: no bridge, a secure context, Files on the proxy's second port, the
-        launch secret, the microphone without the camera, the app's User-Agent mark."""
+        """The hub's window as the page sees it: no bridge (the shell's Capacitor and its "bridge" handler; the window's
+        own hubSwitch only opens the menu of hubs), a secure context, Files on the proxy's second port, the launch
+        secret, the microphone without the camera, the app's User-Agent mark."""
         probe_mark = os.path.join(self.tmp, "probe")
         open(probe_mark, "w").close()
         self.ui("test2WindowProbe")
         probe = json.loads(self.read("probe.json") or "{}")
         self.log("probe", json.dumps(probe))
         self.check("window: no bridge", probe.get("bridge") == ["undefined", "undefined", "undefined"], str(probe))
+        # WebKit does not list a page's handlers, only answers by name: this one there, the bridge's absence says something
+        self.check("window: the menu of hubs is asked for by its handler", probe.get("menu") == "object", str(probe))
         self.check("window: a secure context", probe.get("secure") is True, str(probe))
         self.check("window: Files on the proxy's second port",
                    re.fullmatch(r"http://127\.0\.0\.1:\d+", probe.get("files", "")), str(probe))
@@ -514,7 +568,7 @@ class Run:
         finally:
             self.env_extra = {}
             self.sh(["xcrun", "simctl", "ui", self.udid, "appearance", "light"])
-        self.files_download()
+        self.files_download()   # and what else opens over a chat (its end)
         # back from a plugin's view (Usage) at once and after the background loads no document anew; a page iOS ended in
         # the background comes back under the loading screen, on the view it was on (a tester, 13.12)
         self.ui("test49BackFromUsage")
@@ -534,7 +588,7 @@ class Run:
         drawn = any(n == "ui test3WindowPage" and ok for n, ok, _ in self.results)
         self.check("page: its style sheets came", len(css) >= 5 or drawn, f"{len(css)} css of {len(lines)}, drawn {drawn}")
 
-        # back into the hub (11.12): the window lived on hidden — no hello for the way back in (the test counts them)
+        # back into the hub (11.12): the window lived on hidden — no hello of its own on the way back in (the test counts them)
         self.ui("test3bBackIntoTheHubAgain")
 
         self.sh(["xcrun", "simctl", "terminate", self.udid, BUNDLE])
@@ -585,38 +639,7 @@ class Run:
         bad = [l for l in after if not l.split(" ", 1)[0].startswith(("2", "3"))]
         self.check("background: the page reached the hub again after the tap", after and not bad,
                    f"{len(after)} after the push; " + "; ".join(bad[:5]))
-        # and when iOS took the listeners with no suspend() on the way out (a notice missed): back in front, the proxy
-        # listens on its ports again by itself
-        front = []
-
-        def on_front():
-            mark = os.path.join(self.tmp, "front-now")
-            for _ in range(600):
-                if os.path.exists(mark):
-                    front.append(len(self.read("requests.log").splitlines()))
-                    os.remove(mark)
-                    return
-                time.sleep(0.5)
-        th = threading.Thread(target=on_front, daemon=True)
-        th.start()
-        self.ui("test4dListenersTakenInTheBackground")
-        th.join(1)
-        after = [l for l in self.read("requests.log").splitlines()[front[0] if front else 0:] if l]
-        bad = [l for l in after if not l.split(" ", 1)[0].startswith(("2", "3"))]
-        self.check("listeners taken: the page reached the hub again", front and after and not bad,
-                   f"{len(after)} after the front; " + "; ".join(bad[:5]))
-        # the page's port held by another listener on the way back (the audit, 08.12): the window stops, the hub opens
-        # anew on new ports with a new secret, and nothing of the window reaches the port it lost
-        t0 = time.time()
-        self.ui("test4eAPortTakenMeanwhileOpensTheHubAnew")
-        lg = self.sh(["xcrun", "simctl", "spawn", self.udid, "log", "show", "--start",
-                      time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t0 - 5)), "--style", "compact",
-                      "--predicate", 'process == "App" AND (eventMessage BEGINSWITH "HubE2E" OR eventMessage BEGINSWITH "HubProxy")'],
-                     timeout=120).stdout
-        stolen = [l for l in lg.splitlines() if "stolen port got a connection" in l]
-        self.check("port taken: the window stopped and nothing reached the taken port",
-                   "HubProxy lost" in lg and "taken by another listener" in lg and not stolen,
-                   f"lost={'HubProxy lost' in lg} taken={'taken by another listener' in lg} to the taken port: {len(stolen)}{what_reached(stolen)}")
+        self.ports_in_background()
         self.stale_streams()
         self.web_process_taken()
         self.kept_connections()
@@ -637,6 +660,49 @@ class Run:
 
         mark("revoked")
         self.ui("test7Unpaired")
+
+    def after_front(self, test):
+        """One step of a page that is away and back -> what it asked the hub from the test's "front-now" mark on."""
+        front = []
+
+        def on_front():
+            mark = os.path.join(self.tmp, "front-now")
+            for _ in range(600):
+                if os.path.exists(mark):
+                    front.append(len(self.read("requests.log").splitlines()))
+                    os.remove(mark)
+                    return
+                time.sleep(0.5)
+        th = threading.Thread(target=on_front, daemon=True)
+        th.start()
+        self.ui(test)
+        th.join(1)
+        return [l for l in self.read("requests.log").splitlines()[front[0]:] if l] if front else []
+
+    def ports_in_background(self):
+        # when iOS took the listeners with no suspend() on the way out (a notice missed): back in front, the proxy
+        # listens on its ports again by itself
+        after = self.after_front("test4dListenersTakenInTheBackground")
+        bad = [l for l in after if not l.split(" ", 1)[0].startswith(("2", "3"))]
+        self.check("listeners taken: the page reached the hub again", after and not bad,
+                   f"{len(after)} after the front; " + "; ".join(bad[:5]))
+        # the page's port held by another listener on the way back (the audit, 08.12): the window stops, the hub opens
+        # anew on new ports with a new secret, and nothing of the window reaches the port it lost
+        t0 = time.time()
+        self.ui("test4eAPortTakenMeanwhileOpensTheHubAnew")
+        lg = self.sh(["xcrun", "simctl", "spawn", self.udid, "log", "show", "--start",
+                      time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t0 - 5)), "--style", "compact",
+                      "--predicate", 'process == "App" AND (eventMessage BEGINSWITH "HubE2E" OR eventMessage BEGINSWITH "HubProxy")'],
+                     timeout=120).stdout
+        stolen = [l for l in lg.splitlines() if "stolen port got a connection" in l]
+        self.check("port taken: the window stopped and nothing reached the taken port",
+                   "HubProxy lost" in lg and "taken by another listener" in lg and not stolen,
+                   f"lost={'HubProxy lost' in lg} taken={'taken by another listener' in lg} to the taken port: {len(stolen)}{what_reached(stolen)}")
+        # a page left quiet on the way back is no page: the window goes anew; and many leavings in a row lose nothing
+        for test, what in (("test4qAPageLeftQuietOpensAnew", "a page left quiet: the hub opened anew and its page asks"),
+                           ("test4rAwayAndBackInAHurry", "away and back in a hurry: the page asks its hub")):
+            asked = [l for l in self.after_front(test) if l.startswith("200 ") and "often=1" in l]
+            self.check(what, len(asked) > 10, f"{len(asked)} asked in 5 s")
 
     def signin_steps(self):
         """The sign-in alone (conf "signin"): paired, then a hub whose page has a password — what an earlier step's
@@ -785,10 +851,49 @@ class Run:
         self.ui("test4jAReloadWithNoStateSaysSo")
         # and a page brought back whose document the hub does not answer (fakehub's hold-page mark)
         self.ui("test4kAPageBroughtBackWithNoDocumentSaysSo")
+        # a page that reloaded itself and hangs, or waits for the hub's state
+        self.hung_page()
+        # a page that reloaded itself as the person left: its files refused, it is loaded again on the return
+        self.ui("test4nAPageCaughtReloadingComesAgain")
+        # one of the page's scripts lost on the way: the page is loaded once more
+        self.ui("test4pAScriptLostOnTheWay")
+        # the shell's own process taken, before its first page and with the list there
+        self.ui("test4oTheShellsProcessTaken")
         # killed in the background (spec d3626933 §1): the chat, the place in it and the draft come back
         self.ui("test4lKilledInTheBackgroundComesBack")
         # sent with no hub and killed (spec d3626933 §2.6): the app sends the words itself once the hub answers
         self.ui("test4mSentWithNoHubGoesOnceTheHubAnswers")
+
+    def hung_page(self):
+        """The reloaded page that gets no further (HungE2E.swift): one that hangs goes anew by itself, once; a slow hub is
+        waited for, "Try again" beside. At the tests' marks: a link opened through the system, the screen shot."""
+        def at_marks(over):
+            link, shoot = (os.path.join(self.tmp, n) for n in ("open-now", "shoot-now"))
+            while not over.wait(0.25):
+                if os.path.exists(link):
+                    place = open(link).read()
+                    os.remove(link)
+                    self.sh(["xcrun", "simctl", "openurl", self.udid, f"icons8-hub://open?hub={ROUTE}&to={place}"])
+                if os.path.exists(shoot):
+                    name = open(shoot).read()
+                    os.remove(shoot)
+                    self.sh(["xcrun", "simctl", "io", self.udid, "screenshot", os.path.join(self.out, f"shot-{name}.png")])
+
+        for test in self.HUNG:
+            over = threading.Event()
+            th = threading.Thread(target=at_marks, args=(over,), daemon=True)
+            th.start()
+            try:
+                self.ui(test)
+            finally:   # a test that failed half-way runs none of its own cleaning
+                over.set()
+                th.join(30)
+                for n in ("hold-stream", "hold-page", "hang-now", "reload-now", "try-again", "open-now", "shoot-now"):
+                    if os.path.exists(os.path.join(self.tmp, n)):
+                        os.remove(os.path.join(self.tmp, n))
+
+    HUNG = ("test4sAReloadedPageThatHangsGoesAnew", "test4xHungTwiceSaysSo", "test4tTryAgainBesideTheLoading",
+            "test4uASlowStateIsWaitedFor", "test4wAskedBeforeTheNewDocument")
 
     def close(self):
         for n in list(self.procs):
@@ -803,7 +908,9 @@ class Run:
                 n for n in os.listdir(self.tmp) if n.startswith(("tree-", "shot-"))]:
             if os.path.exists(os.path.join(self.tmp, f)):
                 shutil.copy(os.path.join(self.tmp, f), self.out)
-        if not self.keep:
+        if self.keep:
+            macroom.keep(self.tmp)
+        else:
             shutil.rmtree(self.tmp, ignore_errors=True)
 
 

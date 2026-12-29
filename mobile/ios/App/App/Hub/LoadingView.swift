@@ -14,7 +14,9 @@ final class LoadingView: UIView {
 
     static let fade: TimeInterval = 0.18
 
-    private(set) var stage = Stage.connecting
+    private(set) var stage = Stage.connecting { didSet { onStage?(oldValue) } }
+    /// The stage was set (the one before it): told before the screen changes.
+    var onStage: ((Stage) -> Void)?
     var onRetry: (() -> Void)?
     var onBack: (() -> Void)?
     /// It covers the window again, or starts going from it (`covering` changed): the status bar's icons follow its ground.
@@ -25,10 +27,12 @@ final class LoadingView: UIView {
     private let title = UILabel()
     private let status = UILabel()
     private let actions = UIStackView()
-    /// "Try again": only once it stopped; "Back to hubs" is there with the long wait's words too.
+    /// "Try again": once it stopped, and in a wait that is long (offer); "Back to hubs" is there with the long wait's words too.
     private var retryButton: UIButton!
     /// The counted wait's words are there (its `late` passed).
     private var said = false
+    /// ... and "Try again" with them (offer), until the wait ends.
+    private var offered = false
 
     static func text(_ key: String) -> String { NSLocalizedString(key, tableName: "HubStrings", comment: "") }
 
@@ -185,13 +189,33 @@ final class LoadingView: UIView {
         late?.cancel()
         late = nil
         said = false
+        offered = false
     }
+
+    /// A long wait: "Try again" beside "Back to hubs", the loading goes on. Over the page too when the screen had gone to its
+    /// skeleton: the same plates, and a way out of them.
+    func offer() {
+        guard stage != .failed, stage != .ready else { return }
+        offered = true
+        said = true
+        late?.cancel()
+        late = late ?? DispatchWorkItem {}   // the wait is counted: its words are here
+        if !covering { ground() }
+        waitWords()
+        body.isHidden = false
+        UIAccessibility.post(notification: .announcement, argument: Self.text("loading_retry"))
+        if UIAccessibility.isReduceMotionEnabled { body.alpha = 1; return }
+        UIView.animate(withDuration: Self.wordsFade, delay: 0, options: [.curveEaseOut], animations: { self.body.alpha = 1 })
+    }
+
+    /// "Try again" pressed: the next wait counts anew.
+    func retried() { waited() }
 
     /// The long wait's "Back to hubs": a hub that does not answer never holds the way to the other hubs and to adding
     /// one (the owner, 16.12 — it waited for the hello's or the state's time limit). For VoiceOver the plates keep their
     /// one label, the button is its own element beside them.
     private func backToHubs() {
-        retryButton.isHidden = true
+        retryButton.isHidden = !offered
         actions.isHidden = false
         title.isAccessibilityElement = false
         status.isAccessibilityElement = false
@@ -229,7 +253,7 @@ final class LoadingView: UIView {
     /// The page has drawn its first screen — the header and the skeleton of the list: the ground goes, the watch of the
     /// hub's state goes on (a failure still comes over the page).
     func drawn() {
-        guard stage == .state else { return }
+        guard stage == .state, !offered else { return }
         away()
     }
 
@@ -238,7 +262,8 @@ final class LoadingView: UIView {
         stage = .failed
         status.text = Self.text(reason == "offline" ? "loading_err_offline"
                                 : reason == "unreachable" ? "loading_err_unreachable"
-                                : reason == "state" ? "loading_err_state" : "loading_err_channel")
+                                : reason == "state" ? "loading_err_state"
+                                : reason == "hung" ? "loading_err_hung" : "loading_err_channel")
         going = false
         waited()
         layer.removeAllAnimations()
@@ -255,6 +280,16 @@ final class LoadingView: UIView {
         alpha = 1
         onCover?()
         UIAccessibility.post(notification: .screenChanged, argument: status)   // VoiceOver reads why, then the buttons
+        #if DEBUG
+        // e2e (HUB_E2E_HANGS): a UI test cannot ask the app for its buttons while a page of it hangs: where to press
+        if let dir = ProcessInfo.processInfo.environment["HUB_E2E_HANGS"] {
+            DispatchQueue.main.async { [self] in
+                layoutIfNeeded()
+                let c = retryButton.convert(CGPoint(x: retryButton.bounds.midX, y: retryButton.bounds.midY), to: nil)
+                try? "\(c.x) \(c.y)".write(toFile: dir + "/try-again", atomically: true, encoding: .utf8)
+            }
+        }
+        #endif
     }
 
     /// The page is there: the screen goes.

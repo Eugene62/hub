@@ -64,7 +64,7 @@ class PageStoreTest {
 
     /** A window's proxy (a new one: a new window, its first asks). */
     private fun window(): LoopbackProxy = LoopbackProxy(client, hubUrl, hubUrl, object : LoopbackProxy.Events {
-        override fun failed(reason: String) {}
+        override fun failed(reason: String, asked: Long) {}
         override fun revoked() {}
     }, store = PageStore(dir)).also { it.start(); proxies.add(it) }
 

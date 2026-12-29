@@ -472,7 +472,7 @@ async function open(hub, to = "") {
     const all = load(localStorage), colors = hubColors(localStorage, all.map((h) => h.id));
     const hubs = all.map((h) => ({ id: h.id, name: h.name || h.id, color: colors[h.id] }));
     const r = hub.address
-      ? await HubView.open({ id: hub.id, name: hub.name || "", address: hub.address, hubs })
+      ? await HubView.open({ id: hub.id, name: hub.name || "", address: hub.address, to: to || undefined, hubs })
       : hub.channel
       ? await HubView.open({ id: hub.id, name: hub.name || "", channel: hub.channel, ports: hub.ports || undefined,
         to: to || undefined, hubs })
@@ -600,9 +600,9 @@ HubView?.addListener("path", (e) => {
 HubView?.addListener("failed", async (e) => {
   await HubView.close({ id: e.id, drop: true });
   // the window's proxy lost a port in the background (iOS), or its page's process was taken: the window stopped; the
-  // hub opens anew — a new proxy and a new launch secret (the audit, 08.12)
+  // hub opens anew — a new proxy and a new launch secret (the audit, 08.12) — at the chat its page was on its way to
   const hub = e.reason === "lost" && load(localStorage).find((h) => h.id === e.id);
-  if (hub) return open(hub);
+  if (hub) return open(hub, String(e.to || ""));
   if (e.reason === "unreachable" && e.id) ui.down[e.id] = true;   // which one did not answer: its row says so
   say(failure(e.reason));
 });

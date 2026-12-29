@@ -3363,6 +3363,7 @@ class Web:
                 except ValueError:   # Windows: another drive — not that version's file, revalidated
                     rel = ""
                 cache, sha = pagecache.cache_for(folder, ver, rel, data)
+                data, sha = pagecache.marked(rel, data, cache, sha)
                 tag = f'W/"{sha[:20]}"'   # weak: the same tag for the gzip and the plain body
                 if tag in [t.strip() for t in (self.headers.get("If-None-Match") or "").split(",")]:
                     self.send_response(304)
@@ -3513,7 +3514,7 @@ class Web:
                     kind = mime_of(real) or "application/octet-stream"   # our own table: on Windows webp does not come from the registry
                     # served from the page's address — without scripts, as "Files" serves a raw file; html, svg and
                     # everything else is a download, the browser displays only raster images, audio and video
-                    inline = kind.startswith(("audio/", "video/")) or kind.startswith("image/") and kind != "image/svg+xml"
+                    inline = attach.shown_in_place(kind, self.path)   # and not what a "Download" asked for
                     # ?w=<px>: a raster picture scaled by width, from the Files cache (feature file.thumb): a png when
                     # the picture has an alpha channel, else a jpeg; the original when it cannot be scaled. A repeat is
                     # a 304 (the tag is of the source, the width and, for a png, its format: a jpeg copy a browser kept

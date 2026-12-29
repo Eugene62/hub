@@ -5,6 +5,161 @@ An item from someone else's PR ends with thanks: "— thanks: @login".
 The "### For sessions" subsection under a date is what changed for the sessions themselves (commands, rules): the core
 attaches to each session's next message only what it has not seen yet; the page does not show it.
 
+## 2026-12-28
+- Every screen of the hub in the phone app was gone through: each has a button that leaves it, and each is laid out for a phone.
+  The pages of the ☰ menu ("Usage", "Flow", the pages of plugins) had no way back but a swipe: "‹" with the page's title now
+  stands on top; a plugin's author has nothing to change. A picture, a video or a sound from a question's "Files" opens over the
+  chat with a cross and "Download"; it used to take the chat's place. "Away" with many deputies keeps "Cancel" in sight, the
+  crosses of the file viewer and of a secret's window are out from under the notch, a board shows "Feed | Board" again, small
+  buttons take a finger. The same on a phone turned on its side
+- "Usage" on a phone: every limit of Claude and Codex and the chart by day on the first screen, the sessions a line each. The
+  percents and the sums used to stand past the right edge
+- A file on a phone has one row of buttons, the rest under "…", and starts right below it; the "Files" page shows files on its
+  first screen; a link to a file that is gone opens a page with a way out, on a computer too; a link from one Markdown document
+  to another opens that document; the sign-in by password looks like the hub
+- Settings, Schedule and Skills on a phone: a plugin opens by a press on its row, what a module or a plugin is for takes two
+  lines instead of three words, a browser says how many sessions use it, "Accounts" has no frame inside a frame, the offer of
+  a PIN is one row of fields, "What's new" no longer slides sideways, the calls of a skill are named
+  All of these need `hub restart web files`; the app itself needs no update. A computer looks as before
+- The phone app no longer stays on "Loading the hub…", with its next build. When the hub's page hangs, the app notices it in
+  about five seconds and opens the hub anew by itself, in the same chat, with what you had typed; if the page hangs again,
+  it says so and offers "Try again". A hub that is only slow, as after its update, is waited for as before, and after ten
+  seconds "Try again" stands beside "Back to hubs" while the loading goes on. And a chat you opened from a notification
+  while the page was loading is not lost: of two notifications the last one's chat opens. iPhone and Android. On Android the
+  app no longer closes when the system takes the memory of its list of hubs: the hub opens again at its chat; and a
+  downloaded file keeps a name that is not in Latin letters. Nothing to do on the hub; the app comes from its store
+
+## 2026-12-27
+- In the phone app a chat no longer goes dark under your finger after the hub was updated. The page used to reload itself
+  while you were reading, and for several seconds the app could draw nothing new as you scrolled. Now it stays as it is
+  and works on; a line at the top says "The hub was updated. Tap to refresh the page". It also refreshes by itself when
+  you leave it for another hub or the list of hubs, and at once when a plugin is switched off. Text, files and recordings
+  not sent yet hold it, as before. The app itself needs no update; a browser works as before. Nothing to do on update
+- On an iPhone the page no longer freezes on the grey outline of the session list. After an update of the hub or a long time
+  away, on a slow connection, it could stop there for good while the letters of its headings were loading: nothing answered
+  until the app was closed and opened again. The app itself needs no update. Reload the page, no restart needed
+- Voice control: a question about another subject right after a session was opened ("open the last session", then "how is the
+  search going") is answered about that subject. It was answered about the session just opened, as if you had said "how is
+  it going". "It", "what next" and "have the tests passed" are still about the session last spoken of. A subject of two
+  letters ("CI") is looked for too: every session used to come back for it. Somebody's wish retold nearby ("she wants us to
+  stop billing") is less often taken for a request. Voice control is an experimental feature, off by default. Needs
+  `hub restart web`
+- The phone app opens faster after iOS put it to sleep, with the app's next build. A hub's window was loaded twice, the
+  second time several seconds after the first; now once, and the chat as last seen is there at once. The hub's data comes
+  to an iPhone packed, about five times smaller (Android had it). When a page reloads itself, the app covers it with its
+  loading screen until the new one is drawn, on iPhone and Android. On an iPhone a page caught reloading as you left the
+  app, or one that missed a file on the way, is loaded again by itself; it could stay a black or an endlessly loading
+  screen. Nothing to do on the hub; the app comes from its store
+- `hub session wake maps --about m123 "…"` takes the task that message carried, and says which one it took. Before, only
+  `d12` was understood: with a message number the words went to the session without the task, and the result could reach
+  nobody. `--about` with no number or with a wrong one is refused at once, with the numbers that fit. And
+  `hub send maps --about d12` for a closed task, while the session is in a turn, no longer offers a wake that is refused
+  too: it says to wake it after the turn. The second part works after `hub restart`
+- Clean, dark: the eye that shows and hides what you type into a hidden field of a secret is drawn again. The button was
+  there and worked, but it was empty: its two icons had no file for the dark look. The light look is as before. Reload
+  the page, no restart needed — thanks: @visualpharm (PR #290)
+
+### For sessions
+- `hub session wake <name> --about` takes `mN` (the message that carried the task, or the owner's message it is for) as
+  well as `dN`. Anything else after `--about` is refused, not sent as text. An executor in a turn that is not on its
+  closed task: wait until it is free (`hub show <name>`), then `hub session wake <name> --about dN "…"` — the result
+  comes to you. A plain `hub send` to it is read, but its result may not reach you.
+
+## 2026-12-26
+- The session list on a hub with hundreds of sessions is put together with less work: under whom an executor stands is
+  worked out once per redraw, not again for every row and group. The list looks the same. Reload the page, no restart
+  needed — thanks: @visualpharm (PR #278)
+- Removing an executor no longer keeps gigabytes of build caches. The files git ignores in its working copy move to the
+  `kept` folder of the hub's state, and caches such as `node_modules` or Xcode's `DerivedData` are left out; but when a
+  repo ignores the folder around them (`.build/`), the caches moved along and the disk space did not come back. Now they
+  go with the copy, and the rest of that folder is kept as before. Folders already in `kept` are not changed. Takes
+  effect after `hub restart` — thanks: @ManyLattice (PR #279)
+- A direction's board can say "In Progress" as soon as work on a card starts. Off by default: turn it on in Settings →
+  General, "Sessions": "A board card moves to In Progress by itself". Then the hub moves a card from "To Do" when an executor raised
+  for it gets its task (`hub task run … --board TASK-N`, or a single TASK-N in the first line of the task); without it, the
+  card waits for the direction's session. Only a "To Do" card moves, once per launch: one put back stays there until the
+  next launch. A task that waits in the queue moves nothing until its executor is raised. With no executor left on the
+  card, it says the last edit was made by the hub. The "board lags" and "handed in, not sorted out" marks work as before.
+  Needs `hub restart` after the update; the switch itself works without one — thanks: @eniwito (PR #275)
+- The critic (`hub critic`) now reads only what it was given: the draft, the `--evidence` files and one folder (`--dir`,
+  without it your session's own). An evidence file opens itself, not the folder it lies in. The home folder, neighbour
+  folders, the hub's data and what a link or `..` leads to are closed by the engine itself, not by a request in the
+  prompt. On Codex a sandbox does it, checked before a critic starts: a Codex that cannot limit reading (an old one)
+  does not start as a critic, the request goes to the other model and names the reason, with what Codex itself said.
+  Codex behind a version manager (a shim) is one: name the program itself in `HUB_CODEX_BIN`.
+  Keys, conversations and the hub's own folder are refused even when named, by a link too; the folders in it where
+  sessions work, the files you sent, the output of a run and a proof stay available. The same goes for the other hubs of
+  this computer. A busy computer opens nothing either: a check that does not come in time is a refusal. In a git worktree
+  a critic on Codex runs git too, without the other files of the repo it was made from. A new list of files no longer
+  starts the conversation over; one begun before this version is not continued. A session that works in the
+  home folder gives no folder, name one with `--dir`. Needs `hub restart` — thanks: @visualpharm (PR #252)
+- On Windows the critic runs on Claude only: Codex cannot limit what it reads there. With Codex picked, the request goes
+  to Claude and its answer says "instead of", with the reason. Needs `hub restart` — thanks: @visualpharm
+  (PR #252)
+- With the gate on the liaison's sends (`"bus": {"gate": "owner"}`): words you write on its form for the session that asked
+  (by `hub send liaison --to <contact>`), such as "check the prices first" or a question to it, now reach that session —
+  the liaison closes the request with them as the reason, up to 300 characters. Before, they stayed with the liaison. A
+  change of the text still comes back as a new form. Needs `hub restart` — thanks: @eniwito (PR #284)
+- A session knows before it sends that its words to another hub go at once. `hub contacts find` now says "goes at once,
+  word for word, no card" for a hub the core sends to itself, instead of "through the liaison"; the answer after sending
+  says why it went and that the owner was not shown the text first; `hub send --help` asks for the text the person will
+  read. Routing and rights are unchanged. Nothing to do on update — thanks: @kalimullin (PR #286)
+- A critic at work when the hub restarts gives its answer: it gets the request again after the restart and answers it
+  whole. Before, its answer or its error was not passed on, and `hub critic` ended with "did not answer in 15 min".
+  Needs `hub restart`
+- What waited in the queue of the hub session comes to it in one turn, not a turn per message: the core's notes (a
+  session is asleep, a working copy is kept, a task has its answer) and letters of sessions, up to 10 at a time, in
+  their order. After a restart held the queue, four such lines took four turns, and your next words stood behind them.
+  Your words, a task, an answer to a card, urgent messages, words of other hubs and a message of another conversation
+  still get a turn of their own; every session that waits for an answer gets it. Needs `hub restart`
+- Messages that stand above the input field because the hub is about to restart now say so: "The hub is about to restart:
+  messages go right after it, by 22:20 at the latest". While a restart waits for running turns, a free session starts no
+  new one for up to ten minutes; before, the queue stood there with no reason. The line is there on a phone too, with the
+  queue folded, and leaves by itself when the time is up. `hub send` and `hub show <session>` say the same, and the
+  setting "“For your information” goes to a free session by itself" names this exception. How messages are delivered has
+  not changed. Needs `hub restart web`, then reload the page
+- A session is no longer told «The liaison has not handled your request» about a letter that has already gone. It happened
+  when the liaison sent the words of one session in a turn that was also on another session's: the core could not tell
+  whose request they answer. Now, half an hour after the request, the core looks whether more than half of its text went
+  to that hub, word for word, and then says nothing. A letter that was refused, even in part, went to another hub, or
+  went only in a small part is reminded of as before; a letter lost later on its way (refused by the hub, or not taken
+  in 7 days) is told to the session then. Takes effect after `hub restart` for letters sent from then on
+  — thanks: @eniwito (PR #285)
+- macOS: an app a session opened with `open` stays open when the hub cleans up after the session: an executor handed in its
+  work or was stopped, a session was closed or deleted, or the hub was stopped with `hub stop`. The app got the session's
+  environment from `open`, and the cleanup closed it together with forgotten servers. What the app started stays too,
+  while it runs under the app or lies in its bundle. A service that left the app and lies outside the bundle
+  (`iTermServer`, a tmux server started in the app's window) is stopped as before. So are background commands (a server on
+  the python3 inside Xcode.app as well), an app's binary run directly and trial apps: from a temporary or a build folder, or
+  a browser with its own `--user-data-dir`. Nothing to turn on. Needs `hub restart`
+  — thanks: @visualpharm (PR #281)
+- Another hub's invitation has a button of its own: Settings → External hubs, "Accept an invitation" next to "Invite a
+  hub". Each button opens only its own block, and what you typed stays when the block is folded. Before, on a hub that
+  already had a linked hub, the field for an invitation was hidden under "Invite a hub". Reload the page, no restart
+  needed — thanks: @kalimullin (PR #287)
+- macOS: a program anywhere on the computer whose argument is not UTF-8 (a file name in an old encoding) no longer stops the
+  sessions' browser: its part read the list of processes, ended on such an argument and started again until the program was
+  gone. `hub shot` and `hub video` failed on it too, and so did the check of the Cloudflare tunnel's program. Needs
+  `hub restart` — thanks: @visualpharm (PR #288)
+- A command run by `hub run`, and a schedule job, use the same `claude` as the session that started them: its version, plugins
+  and MCP servers. Before, they took the one a terminal finds, which may be another version, where "opus" or "sonnet" is
+  another model. A schedule job of yours uses the hub's Claude Code; with your own one chosen for the hub, nothing
+  changes. Needs `hub restart`
+- `hub schedule add --session hub` means the hub's session whatever it is called, as in `hub send hub`; `retarget`, `list`
+  and `apply` read the word the same way. In `add` and `retarget` a name no session has is refused at once; before, the job was accepted and paused when it was due
+
+### For sessions
+- `hub critic` opens to the critic only the draft, the `--evidence` files and one folder. A file it needs beside them —
+  name it with `--evidence`; `--dir` with the home folder is refused, and so is any file among keys, conversations or
+  the hub's own data (its journal, say): say in your draft, in your own words, what matters from it, never a key or a
+  private message. The output of a `hub run` (its `out.log`) and a file of `hub shot` or `hub video` are open when
+  named, their folders are not.
+- `claude` in a `hub run`, in the command of your schedule job and in its pre-check is the one your session runs, with
+  your session's plugins and MCP servers; a call with its own settings (`--setting-sources`, `--strict-mcp-config`) or
+  a full path goes as written. While you are asleep, a job's `claude` has the set your next start would have. The version
+  is gone from the disk before a long run ends — the hub's current one runs, and stderr says so. Variables a module adds
+  to your session are not in a run or a job, as before.
+
 ## 2026-12-25
 - A plugin whose code did not come while the hub was restarting now starts by itself in older browsers too (seen in Chrome
   148 and 153) when it uses files of the page: it stayed out until the page was reloaded. Needs `hub restart web` and a

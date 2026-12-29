@@ -85,6 +85,9 @@ a.btn { color: var(--foreground); text-decoration: none; }
 .acts .btn.icon-only { padding: 0 6px; }
 .acts .btn.next .icon { transform: scaleX(-1); }
 .acts .btn[aria-disabled="true"] { opacity: 0.35; pointer-events: none; }
+/* a phone's "…" and what is under it (more.js): in a wide window its actions stand in the row as they are */
+.fpop { display: contents; }
+.fmore, .finfo, .acts .close .back, .acts .only-phone { display: none; }
 /* edit: a field over the whole window height */
 .fview[data-mode="edit"] { display: flex; flex-direction: column; }
 .fview textarea { flex: 1; width: 100%; min-height: 0; resize: none; font: var(--text-sm)/1.6 var(--font-mono); padding: var(--space-3) var(--space-4);
@@ -159,10 +162,50 @@ a.btn { color: var(--foreground); text-decoration: none; }
   .fapp[data-view="list"] .fbrand { display: none; }  /* the name is the title below (in the app, the sheet's); the theme picker too: a link from the hub page carries its theme (?theme=), the look is chosen there */
   .fhead { padding: var(--space-2) var(--space-3); gap: var(--space-2); }
   .fhead .spacer { display: none; }
-  .crumbs { flex-basis: 100%; }
-  .acts { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+  .acts { flex-wrap: nowrap; }
   .acts .btn, .acts .seg button { padding-inline: var(--space-2); white-space: nowrap; }
   .fview { padding: var(--space-3); }
+  /* a file: one row — the name (cut; whole under "…"), the view switch, "…" and the cross; the document starts right below it */
+  .fapp[data-view="file"] .fhead { position: relative; z-index: 1; flex-wrap: nowrap; gap: var(--space-1); min-height: 52px; padding: 0 var(--space-1) 0 var(--space-3); }
+  .fapp[data-view="file"] .crumbs { flex: 1 1 0; flex-wrap: nowrap; font: 600 var(--text-sm)/1.4 var(--font); }
+  .fapp[data-view="file"] .crumbs > :not(.here) { display: none; }
+  .crumbs .here { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fapp[data-view="file"] .acts { flex: none; gap: var(--space-1); }
+  .fapp[data-view="file"]:not([data-chrome]) .fview .meta { display: none; }
+  .acts > .btn { min-height: 44px; }
+  .acts > .btn.icon-only { width: 44px; padding: 0; justify-content: center; }
+  .acts > .btn.icon-only .icon { width: 20px; height: 20px; }
+  .acts > :is(.fmore, .only-phone) { display: inline-flex; }
+  .acts > .fmore { color: var(--foreground); }
+  .acts > .fmore[aria-expanded="true"] { background: var(--accent); }
+  /* the switch keeps its look, a finger's 44 px around it */
+  .acts .seg { overflow: visible; }
+  .acts .seg button { position: relative; min-height: 32px; }
+  .acts .seg button::after { content: ""; position: absolute; inset: -6px 0; }
+  .acts .seg button:first-child { border-start-start-radius: calc(var(--radius) - 1px); border-end-start-radius: calc(var(--radius) - 1px); }
+  .acts .seg button:last-child { border-start-end-radius: calc(var(--radius) - 1px); border-end-end-radius: calc(var(--radius) - 1px); }
+  .fpop { display: none; }
+  .fmore[aria-expanded="true"] + .fpop { display: block; position: fixed; top: 56px; inset-inline-end: var(--space-2); z-index: var(--z-menu);
+    width: min(320px, calc(100vw - 2 * var(--space-2))); max-height: calc(100dvh - 72px); overflow-y: auto;
+    padding: var(--space-1); border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-lift); }
+  .fpop .btn, .fpop .btn.icon-only { display: flex; width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 0; font-size: var(--text-sm); color: var(--foreground); }
+  .fpop .btn .icon { display: none; }
+  .fpop .btn[data-name]::before { content: attr(data-name); }
+  .finfo { display: block; margin-bottom: var(--space-1); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border);
+    color: var(--muted-foreground); font-size: var(--text-xs); overflow-wrap: anywhere; user-select: text; }
+  .finfo p { margin: 0; }
+  .finfo p + p { margin-top: var(--space-1); }
+  .finfo p:first-child { font-family: var(--font-mono); }
+  /* an iPhone's sheet has the cross of the whole window right above, so here it is "‹" to the folder, first in the row; Android's
+     layer has an arrow there, so the file keeps its cross. No way to the hub in either: that arrow or cross is it */
+  html.on-ios .fapp[data-view="file"] .fhead { padding-inline: 0 var(--space-1); }
+  html.on-ios .fapp[data-view="file"] .acts { display: contents; }
+  html.on-ios .acts > .close { order: -1; color: var(--foreground); }
+  html.on-ios .acts > .close .icon { display: none; }
+  html.on-ios .acts > .close .icon.back { display: block; width: 24px; height: 24px; }
+  html.in-app .fmore[aria-expanded="true"] + .fpop { top: calc(56px + env(safe-area-inset-top, 0px)); max-height: calc(100dvh - 72px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+  html.in-app .acts .to-hub { display: none; }
+  [dir="rtl"] .acts > .close .back { transform: scaleX(-1); }
   .fapp[data-view="file"].commenting { grid-template-rows: minmax(0, 1fr) auto; }
   .cpanel { border-top: 1px solid var(--border); max-height: 45dvh; }
 }
@@ -242,6 +285,8 @@ li.mg-del { animation-name: mg-del-block; }
 /* a right-to-left page (Arabic) mirrors through the logical properties; file contents, code and paths stay left to right */
 [dir="rtl"] :is(pre, code, kbd, #view[data-mode="edit"] textarea) { direction: ltr; unicode-bidi: isolate; }
 [dir="rtl"] pre { text-align: left; }
+[dir="rtl"] :is(.finfo p:first-child, .lost .path) { unicode-bidi: plaintext; }
+@media (max-width: 760px) { [dir="rtl"] .crumbs .here { unicode-bidi: plaintext; } }   /* a long name is cut at its end */
 /* the hub page draws the window header (embed=1&chrome=hub, md-panel): here the file only, flat, without a window inside the
    panel window; the comment hint is one line; "Save" and "Cancel" under the field */
 .fapp[data-chrome] { padding: 0; column-gap: 0; }
@@ -258,3 +303,14 @@ li.mg-del { animation-name: mg-del-block; }
 .specbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3);
   padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
 .specbar > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+/* a link that did not open (lost.html, modules/files/lost.py): what happened, the path asked for and the ways out */
+body.lost { background: var(--background); }
+html.in-app body.lost { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }   /* the iPhone app's sheet lays its bar over the top */
+.lost-in { box-sizing: border-box; max-width: 480px; margin: 0 auto; padding: var(--space-8) var(--space-4); }
+.lost h1 { margin: 0 0 var(--space-2); font-size: var(--text-xl); line-height: 1.3; }
+.lost p { margin: 0 0 var(--space-3); }
+.lost .path { color: var(--muted-foreground); font: var(--text-sm)/1.5 var(--font-mono); overflow-wrap: anywhere; }
+.lost .path:empty { display: none; }
+.lost .ways { display: flex; gap: var(--space-2); margin-top: var(--space-5); }
+.lost .ways .btn { min-height: 44px; padding-inline: var(--space-4); }
+:is(html[data-embed], html.in-app) .lost .to-hub { display: none; }   /* in the hub page's own window, in the app's sheet: the way back is around it */

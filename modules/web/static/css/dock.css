@@ -410,6 +410,9 @@ main.dragging .drop { display: grid; animation: fade-in var(--dur-hover) var(--e
 .banner.on { display: block; animation: fade-in var(--dur-fast) var(--ease-out); }
 .banner[role=button] { cursor: pointer; }
 .banner[role=button]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+/* the page's last picture before it reloads in the phone app (js/quietreload.js): nothing under it can be scrolled */
+.reload-cover { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; background: var(--background); color: var(--muted-foreground); }
+html.reloading body > :not(.reload-cover) { visibility: hidden; }
 .connection-side.on { display: none; }
 @media (max-width: 760px) { .connection-side.on { display: block; } }
 
@@ -457,6 +460,7 @@ a.card-ref { text-decoration: underline dotted 1px; text-underline-offset: 3px; 
 .strip-row .t .nowrap { white-space: nowrap; }
 .strip-row .strip-from { font-weight: 600; color: var(--foreground); }   /* who a queued row is from, when it is not the owner's own */
 .strip-row.open .t { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--foreground); }
+.strip-row.strip-hold > .t { white-space: normal; overflow-wrap: anywhere; color: var(--foreground); }   /* why the queue stands (a hub restart): whole, it is the answer */
 .strip-row .strip-urg { flex: none; font-size: var(--text-xs); color: var(--muted-foreground); }
 .strip-row .strip-urg[data-level="mid"] { color: var(--warning); }
 .strip-row .strip-urg[data-level="high"] { color: var(--destructive); font-weight: 600; }

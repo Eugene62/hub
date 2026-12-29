@@ -135,6 +135,8 @@ def _requested(st, ev, data, actions):
                          "evidence": list(data.get("evidence") or []), "task": data.get("task"),
                          # --dir, or the asking session's own folder (spec §6)
                          "folder": data.get("folder") or (st["sessions"].get(by) or {}).get("cwd"), "ts": ev["ts"],
+                         # named by --dir (a session's command puts a folder only then); else it is only the default
+                         "dir": bool(data.get("folder")) and (bool(data.get("dir")) or data.get("channel") == "session"),
                          # the command's own deadline, never past the core's (a fact put past the command)
                          "deadline": min(float(data.get("deadline") or ev["ts"] + critic.TIMEOUT),
                                          ev["ts"] + critic.TIMEOUT + critic.ACCEPT), "state": "requested"}
@@ -150,13 +152,15 @@ def _routed(st, ev, data, req, actions, ctx):
     sess = st["sessions"].get(name)
     if not sess or not sess.get("critic"):
         raise Rejected(f"{name} is not a critic session")
-    was = (sess.get("model"), sess.get("effort"), sess.get("session_id"), sess.get("critic_dirs"))
+    def launch():
+        return [sess.get(k) for k in ("model", "effort", "session_id", "cwd")] + [list(sess.get("critic_dirs") or [])]
+    was = launch()
     sess.update(model=data["model"], effort=data.get("effort") or critic.EFFORT, engine=data["engine"],
-                critic_dirs=list(data.get("dirs") or []), critic_key=data.get("key"), cwd=req["folder"],
-                raised_by=req["by"])
+                critic_dirs=list(data.get("dirs") or []), critic_key=data.get("key"),
+                cwd=data.get("folder") or req["folder"], raised_by=req["by"])
     if data.get("session_id") and data["session_id"] != sess.get("session_id"):
         sess["session_id"], sess["has_history"] = data["session_id"], False   # a new conversation (spec §7)
-    if (sess.get("model"), sess.get("effort"), sess.get("session_id"), sess.get("critic_dirs")) != was:
+    if launch() != was:
         reducer._respawn(sess)   # a live process takes the new model, folders or conversation at its next start
     req.update(state="running", session=name, model=data["model"], effort=sess["effort"], engine=data["engine"],
                round=int(data.get("round") or 1), spare=bool(data.get("spare")))
@@ -165,8 +169,10 @@ def _routed(st, ev, data, req, actions, ctx):
     if data.get("instead"):
         req["instead"] = data["instead"]
     req["brief"] = mid = f"m{ev['seq']}k"
-    ctx["new_message"](st, mid, name, critic.brief(req["id"], req["draft"], req["evidence"], req.get("task"),
-                                                   req["folder"], req["round"]),
+    # the paths as the critic may open them (core/criticscope.request), not as the command wrote them
+    ctx["new_message"](st, mid, name, critic.brief(req["id"], data.get("draft") or req["draft"],
+                                                   data.get("evidence") or req["evidence"], req.get("task"),
+                                                   sess["cwd"], req["round"], empty=bool(data.get("empty"))),
                        ev["ts"], origin=forms.ORIGIN_CORE)
 
 
@@ -210,9 +216,8 @@ def on_result(st, ev, data, actions):
     req = running_of(st, sess["name"])
     if not req or req["state"] != "running" or req.get("closing"):
         return   # an ended request's critic falls asleep when its turn stops (after_turn)
-    if req.get("brief") not in reducer._took(sess) and sess.get("turn_marker") != req.get("brief"):
-        return   # a turn on someone else's words alone (the owner wrote to it, the brief came later): not the answer;
-        # a brief read together with them (turn_also), or put into the turn (its marker), is the turn's
+    if not _on_brief(sess, req):
+        return
     text = (data.get("text") or "").strip()
     if reducer._account_cut(sess, data) and not req.get("spare"):
         req["closing"] = True
@@ -248,11 +253,37 @@ def on_down(st, ev, data, actions):
                          .format(why=why.splitlines()[-1][:300] if why else "?")))
 
 
+def _on_brief(sess, req):
+    """The critic's turn is on the request: its brief began it, was read together with other words (turn_also) or was put
+    into it (its marker). A turn on someone else's words alone is not: the owner wrote to it, the brief came later."""
+    from core import reducer
+    return req.get("brief") in reducer._took(sess) or sess.get("turn_marker") == req.get("brief")
+
+
+def _continued(st, sess):
+    """A hub restart cut the turn on the request, and the core's word to continue (sess["resume"], core/cutturn.py) begins
+    the next one: it becomes the request said again and stands for the brief from now on. Only to continue would give the
+    end of an answer whose beginning went with the cut turn, or, in a conversation that was lost, no review at all."""
+    req = running_of(st, sess["name"])
+    word = st["messages"].get(sess.get("resume") or "")
+    if not (req and word and req["state"] == "running" and _on_brief(sess, req)):
+        return
+    said = (st["messages"].get(req["brief"]) or {}).get("text")
+    if said:
+        word["text"] = said if said.startswith(critic.AGAIN) else critic.AGAIN + "\n\n" + said
+        word.pop("l10n", None)   # the marks of the text it had (core/coretext.py)
+        req["brief"] = word["id"]
+
+
 def after_turn(st, ev, actions):
     """turn.stopped of a critic (the session is free now): asleep if its request ended while it worked (_end), or if no
     request of it is open — a turn on the owner's words after the answer is not left running for hours."""
     sess = st["sessions"].get(ev.get("entity")) or {}
-    if not sess.get("critic") or sess["state"] != "idle":
+    if not sess.get("critic"):
+        return
+    if ev["type"] == "session.started":
+        _continued(st, sess)
+    if sess["state"] != "idle":
         return
     # on its start only the mark sleeps it: the owner may have woken it to read or to write to it
     if sess.get("critic_sleep") or ev["type"] == "turn.stopped" and not running_of(st, sess["name"]):

@@ -66,6 +66,8 @@ class HubViewPlugin : Plugin() {
     // by id, the order they were shown in (the last shown last)
     private val live = LinkedHashMap<String, Live>()
     private var shown: Live? = null
+    /** The hubs whose page hung and that went anew by themselves: the next hang is said, until a page came or the person left. */
+    private val hungOnce = HashSet<String>()
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun debuggable() = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -118,7 +120,7 @@ class HubViewPlugin : Plugin() {
     /** A live window of this hub opened the same way: on the screen at once. -> false when there is none. */
     private fun again(call: PluginCall, id: String, sig: String): Boolean {
         val e = live[id] ?: return false
-        if (e.sig != sig || !e.ready) return false
+        if (e.sig != sig || !(e.ready || e.window.reloading)) return false
         bringUp(e, call)
         call.getString("to")?.let { e.window.go(it) }
         com.icons8.hub.mobile.push.Pushes(activity).clearHub(id)
@@ -138,7 +140,7 @@ class HubViewPlugin : Plugin() {
             return call.reject("bad hub", "bad_hub")
         }
         val web = scheme + "://" + u.rawAuthority
-        show(call, HubWindow.Hub(id, name, web, null, direct = true), null, null, sig)
+        show(call, HubWindow.Hub(id, name, web, null, to = call.getString("to"), direct = true), null, null, sig)
     }
 
     /** Each hub's window has its own WebView profile (cookies, storage, cache) only where the system WebView has
@@ -200,9 +202,9 @@ class HubViewPlugin : Plugin() {
         val events = object : LoopbackProxy.Events {
             // the page's own document could not come: a changed key is the list's to say (the window closes); the rest
             // — no network, no hub, a broken channel — the window's loading screen says, with "Try again"
-            override fun failed(reason: String) {
+            override fun failed(reason: String, asked: Long) {
                 if (reason == "key_changed") me?.let { tell(it, "failed", reason) }
-                else activity.runOnUiThread { me?.takeIf { live[route] === it }?.window?.loading?.failed(reason) }
+                else activity.runOnUiThread { me?.takeIf { live[route] === it }?.window?.failed(reason, asked) }
             }
             override fun revoked() { me?.let { tell(it, "revoked") } }
             override fun signedIn() { me?.let { signedIn(it, hubPaths, channel.webBase) } }
@@ -237,8 +239,9 @@ class HubViewPlugin : Plugin() {
         activity?.runOnUiThread { for (e in live.values.toList()) reroute(e) }
     }
 
-    private fun localNet(): LocalNet = net ?: LocalNet(context) { startOver() }   // a new network
-        .also { net = it; it.start() }
+    private fun localNet(): LocalNet = synchronized(ways) {
+        net ?: LocalNet(context) { startOver() }.also { net = it; if (!over) it.start() }   // a new network
+    }
 
     /** back from the background: the network may be another one (the phone left home or came back) */
     override fun handleOnResume() {
@@ -330,7 +333,7 @@ class HubViewPlugin : Plugin() {
      * started at once (the phone keeps its document) and the hello only says no, or that the app is old.
      */
     private fun hello(call: PluginCall, e: Live, hubPaths: HubPaths, webBase: String, beside: Boolean) {
-        e.retry = null
+        e.retry = { e.window.loading.connecting(); hello(call, e, hubPaths, webBase, false) }   // a slow hello asked anew (its late answer is let go)
         e.limit = HelloLimit()
         if (beside) {   // the page from the phone at once; the open call is answered when the hello is in
             startPage(e)
@@ -486,9 +489,15 @@ class HubViewPlugin : Plugin() {
                      then: ((Live) -> Unit)? = null): Live? {
         val activity = activity as MainActivity
         var made: Live? = null
-        val build = {
+        val build = build@{
+            if (over) {
+                p?.stop()
+                paths?.let { ways.remove(it) }
+                return@build call.reject("closed", "closed")
+            }
             live[hub.id]?.let { end(it, "replaced") }
-            val w = HubWindow(activity, activity.windowHost(::closed, { id -> live[id]?.retry?.invoke() }, ::gone),
+            val w = HubWindow(activity, activity.windowHost(::closed, { id -> live[id]?.retry?.invoke() }, ::gone,
+                { id -> hungOnce.add(id) }, { id -> hungOnce.remove(id) }),
                 // the page keeps its first screen only in a store of the hub's own (a profile): a WebView without them
                 // shares one store, whose hub's storage could not be told apart and deleted alone
                 hub.copy(hubs = hubsOf(call)), keeps = !keepsNothing() && profilesIsolated())
@@ -608,18 +617,33 @@ class HubViewPlugin : Plugin() {
         activity?.runOnUiThread { for (id in left) if (live[id] == null) wipe(id, emptyList()) }
     }
 
+    /** The activity is gone: a hub on its way to its window (its keys and proxy are made on a thread) gets none. */
+    @Volatile private var over = false
+
+    /** The activity goes (made anew after the shell's process went): its windows and their proxies' ports with it. */
+    override fun handleOnDestroy() {
+        for (e in live.values.toList()) end(e, "activity")
+        synchronized(ways) {   // with localNet, on another thread
+            over = true
+            net?.stop()
+        }
+        super.handleOnDestroy()
+    }
+
     /** A window's page process is gone: it ends; the one on the screen opens anew (the shell's "lost"). */
     private fun gone(id: String) {
         val e = live[id] ?: return
         val wasShown = shown === e
+        val to = e.window.place   // where its page was on its way to
         end(e, "gone", notify = false)
-        if (wasShown) notifyListeners("failed", JSObject().put("id", id).put("reason", "lost"))
+        if (wasShown) notifyListeners("failed", JSObject().put("id", id).put("reason", "lost").apply { to?.let { put("to", it) } })
     }
 
     /** A window ends for good: off the screen, its WebView and proxy gone, its open call answered "closed". */
     private fun end(e: Live, why: String, notify: Boolean = false) {
         if (live[e.id] === e) live.remove(e.id)
         if (shown === e) shown = null
+        if (why != "gone") hungOnce.remove(e.id)
         e.retry = null
         e.window.destroy()
         e.proxy?.stop()   // a new launch secret on the next open
@@ -638,7 +662,7 @@ class HubViewPlugin : Plugin() {
         val e = live[id]
         if (e != null) {
             if (shown === e) shown = null
-            if (!e.ready || keepsNothing() || why !in KEEP && !why.startsWith("switch:")) end(e, why)
+            if (!(e.ready || e.window.reloading) || keepsNothing() || why !in KEEP && !why.startsWith("switch:")) end(e, why)
         }
         if (!quiet) notifyListeners("closed", JSObject().put("id", id).put("why", why))
     }

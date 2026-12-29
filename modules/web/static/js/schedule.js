@@ -323,6 +323,15 @@ function waitsToggle(shown) {
   return l;
 }
 
+// the stopped clock beside the title: a phone cuts it to one line, a press shows it whole (css/phone-settings.css)
+let clockWhole = false;
+function clockPill(text, state) {
+  const pill = el("span", "pill" + (clockWhole ? " whole" : ""), text);
+  pill.dataset.s = state;
+  pill.addEventListener("click", () => { clockWhole = !clockWhole; pill.classList.toggle("whole", clockWhole); });
+  return pill;
+}
+
 export function scheduleView() {
   const raw = withEnded(S.snap.schedule || []);
   const totalWaits = raw.filter(waitKey).length;
@@ -339,7 +348,7 @@ export function scheduleView() {
   // where you are — in the heading and in the URL: #/schedule is everything, #/schedule/<session> is a session's schedule
   const title = el("h2", "sched-title", t("web.schedule.title"));   // the chosen session is in the "Session" field, not here
   h.append(back, title);
-  if (clock) { const pill = el("span", "pill", clock[0]); pill.dataset.s = clock[1]; h.append(pill); }
+  if (clock) h.append(clockPill(...clock));
   const f = el("div", "feed"), inner = el("div", "feed-inner");
   const active = jobs.filter((j) => j.state === "active"), paused = jobs.filter((j) => j.state === "paused");
   const expired = jobs.filter((j) => j.state === "expired");   // the term ran out: renew or remove — a decision

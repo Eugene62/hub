@@ -50,9 +50,13 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         /// the window's refusal ("revoked", a changed key) is said once: the hello, the kept files' ask and the page's own
         /// requests may all meet it
         var told = false
+        /// its proxy's ports are closed: they listen again only under a new launch secret (back)
+        var shut = false
         weak var plugin: HubViewPlugin?
         var id: String { window.hub.id }
         var ready: Bool { window.loading.stage == .ready }
+        /// its page is on its way: the first load, or a new one under the loading screen
+        var coming: Bool { [.loading, .state].contains(window.loading.stage) }
 
         init(window: HubWindow, proxy: LoopbackProxy?, client: HubClient?, sig: String, plugin: HubViewPlugin) {
             self.window = window
@@ -64,10 +68,11 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
 
         // the page's own document could not come: a changed key is the list's to say (the window ends); the rest — no
         // network, no hub, a broken channel — the window's loading screen says, with "Try again"
-        func failed(_ reason: String) {
+        func failed(_ reason: String, asked: TimeInterval) {
             DispatchQueue.main.async { [weak self] in
                 guard let self, let p = self.plugin, p.isLive(self) else { return }
                 if reason == "key_changed" { return p.tell(self, "failed", reason) }
+                if asked < self.window.loadBegan { return }   // of a load "Try again" has replaced
                 self.window.loading.failed(reason)
             }
         }
@@ -95,6 +100,8 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     private var live: [String: Live] = [:]
     private var order: [String] = []
     private var shown: Live?
+    /// The hubs whose page hung and that went anew by themselves: the next hang is said, until a page came or the person left.
+    private var hungOnce = Set<String>()
 
     fileprivate func isLive(_ e: Live) -> Bool { live[e.id] === e }
 
@@ -117,14 +124,18 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     static let againAfter: TimeInterval = 2
 
     override public func load() {
+        PageHush.prepare()
         let c = NotificationCenter.default
         c.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
+            self.away = true
             #if DEBUG
             if ProcessInfo.processInfo.environment["HUB_E2E_TAKE_LISTENERS"] == "1" {
                 self.shown?.proxy?.takeListenersForTest()
                 return
             }
+            // e2e: the page reloads itself just as the person leaves (another version of the hub), its files on their way
+            if let how = ProcessInfo.processInfo.environment["HUB_E2E_RELOAD_LEAVING"] { self.reloadForTest(kept: how == "1") }
             #endif
             for e in self.live.values { self.background(e) }
             #if DEBUG
@@ -134,15 +145,9 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         c.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             self.foregrounds += 1   // a background's late close of the listeners is not done now (background())
+            self.away = false
             if self.live.isEmpty { NSLog("HubProxy foreground: no window open") }
-            for e in Array(self.live.values) {
-                guard let p = e.proxy else { continue }
-                if !p.resume() { self.lost(p); continue }   // its ports taken meanwhile: the window's origin is someone else's now
-                e.window.revive()   // a page whose process iOS took meanwhile comes back now that its ports listen
-                // back from the background: the phone may have left home or come back — both ways start over
-                e.client?.reset()
-                self.reroute(e)
-            }
+            for e in Array(self.live.values) { self.back(e) }
         }
         // iOS is short of memory: the hidden windows go (each has a web content process of its own), the shown one stays
         c.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
@@ -170,6 +175,15 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     #if DEBUG
+    /// e2e (HUB_E2E_RELOAD_LEAVING): past the cache, its files are asked of the hub. "1" — a file that did not come is still
+    /// found among the kept ones; "bare" — none is kept, as with the files of another version
+    private func reloadForTest(kept: Bool) {
+        guard let web = shown?.window.web else { return }
+        if kept { _ = web.reloadFromOrigin(); return }
+        web.configuration.websiteDataStore.removeData(
+            ofTypes: [WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeDiskCache], modifiedSince: .distantPast) { _ = web.reloadFromOrigin() }
+    }
+
     /// e2e (HUB_E2E_KILL_PAGE = the stand's folder): iOS takes the page's process from an app it keeps in the background;
     /// here the app ends it itself two seconds after it left the front (the proxy's listeners are closed by then), with
     /// WebKit's own test door, and leaves the mark `web-killed` in the folder when it is done
@@ -250,9 +264,13 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
              proxy: nil, client: nil, sig: sig)
     }
 
-    /// A live window of this hub opened the same way: on the screen at once. -> false when there is none.
+    /// A live window of this hub opened the same way: on the screen at once. -> false when there is none. One whose page is
+    /// on its way (OpenAgain) is that window too: iOS takes the shell's web process together with the page's, the page is
+    /// being brought back when the shell, started anew, opens its last hub — a second window over it loaded all of it twice.
     private func again(_ call: CAPPluginCall, id: String, sig: String) -> Bool {
-        guard let e = live[id], e.sig == sig, e.ready, let host = bridge?.viewController else { return false }
+        guard let e = live[id], e.sig == sig, let host = bridge?.viewController,
+              OpenAgain.same(ready: e.ready, coming: e.coming,
+                             asked: e.pending != nil, refused: e.told) else { return false }
         bringUp(e, in: host, hubs: hubsOf(call))
         if let to = call.getString("to") { e.window.go(to) }
         Pushes.clearHub(id)
@@ -272,7 +290,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
               let host = c.host, !host.isEmpty, c.user == nil, c.password == nil, c.path.isEmpty || c.path == "/",
               c.query == nil, c.fragment == nil else { return call.reject("bad hub", "bad_hub") }
         let web = "\(scheme)://\(host.contains(":") ? "[\(host)]" : host)\(c.port.map { ":\($0)" } ?? "")"
-        show(call, HubWindow.Hub(id: id, name: name, web: web, files: nil, launchSecret: nil, to: nil, direct: true),
+        show(call, HubWindow.Hub(id: id, name: name, web: web, files: nil, launchSecret: nil, to: call.getString("to"), direct: true),
              proxy: nil, client: nil, sig: sig)
     }
 
@@ -324,11 +342,38 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Back in front. Ports that were closed listen again only after the page's cookie has a new launch secret. Not there
+    /// in time — the window goes anew, as when its ports are taken; the app left again before it — the next return does it all.
+    private func back(_ e: Live) {
+        guard let p = e.proxy else { return }
+        guard e.shut else { return listen(e, p) }
+        guard let s = p.renew() else { return lost(p) }
+        let epoch = foregrounds
+        var waits = true
+        let once = { [weak self] (ok: Bool) in
+            guard waits else { return }
+            waits = false
+            guard let self, self.foregrounds == epoch, !self.away, self.isLive(e) else { return }
+            if ok { self.listen(e, p) } else { self.lost(p) }
+        }
+        e.window.admit(s) { once(true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + PageHush.answerIn) { once(false) }
+    }
+
+    private func listen(_ e: Live, _ p: LoopbackProxy) {
+        if !p.resume() { return lost(p) }   // its ports taken meanwhile: the window's origin is someone else's now
+        e.shut = false
+        e.window.revive()   // its pages may ask again; one whose process iOS took meanwhile comes back now
+        // back from the background: the phone may have left home or come back — both ways start over
+        e.client?.reset()
+        reroute(e)
+    }
+
     /// On the way to the background, in the time iOS gives: the page's last writes (its way out, spec d3626933 §2.3) still
     /// reach its own proxy, at least `lastWrites`, and the outbox's waiting words go (§2.4; what does not get there goes
-    /// when the app is back) — then the proxy's listeners close (suspend) and the app may be frozen. Closed first while
-    /// the app is still awake, its page's requests went to whatever took the port meanwhile (the audit, 08.12: the stolen
-    /// port), and its last writes found no listener. Back in front before that: nothing closes (resume() makes them anew).
+    /// when the app is back) — then its pages go quiet (PageHush), the proxy's listeners close (suspend) and the app may be
+    /// frozen: in this order, by what the pages answer and not by the clock. Back in front before that: nothing closes
+    /// (resume() makes them anew).
     private func background(_ e: Live) {
         guard let p = e.proxy else { return }
         let epoch = foregrounds
@@ -338,10 +383,14 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
             guard !done else { return }
             done = true
             if let self, self.foregrounds == epoch, e.proxy === p {
+                e.shut = true
                 p.suspend()
                 e.window.unreachable()   // a page that dies now waits for the listeners (HubWindow.revive)
                 #if DEBUG
                 if ProcessInfo.processInfo.environment["HUB_E2E_STEAL_PORTS"] == "1", self.shown === e { p.stealWebPortForTest() }
+                if let dir = ProcessInfo.processInfo.environment["HUB_E2E_PORTS_CLOSED"] {   // the test waits for this, not for a time
+                    FileManager.default.createFile(atPath: dir + "/ports-closed", contents: Data())
+                }
                 #endif
             }
             if task != .invalid {
@@ -349,7 +398,10 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
                 task = .invalid
             }
         }
-        task = UIApplication.shared.beginBackgroundTask(withName: "hub-background") { finish() }   // its time is up: closed now
+        task = UIApplication.shared.beginBackgroundTask(withName: "hub-background") { [weak self] in   // its time is up: closed now
+            if self?.foregrounds == epoch { e.window.quietNow() }
+            finish()
+        }
         let group = DispatchGroup()
         group.enter()
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.lastWrites) { group.leave() }
@@ -357,18 +409,22 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
             group.enter()
             r.kick { group.leave() }
         }
-        group.notify(queue: .main) { finish() }
+        group.notify(queue: .main) { [weak self] in
+            guard let self, self.foregrounds == epoch, self.isLive(e) else { return finish() }
+            e.window.quiet(then: finish)
+        }
     }
 
     /// How long the page has for its writes on the way out before the listeners close.
     static let lastWrites: TimeInterval = 1.5
     /// The app's returns to the front: a background's close of the listeners set before the last one is not done.
     private var foregrounds = 0
+    private var away = false
 
     /// The events of a proxy before its window's Live holds them: none come (the proxy is not started yet).
     private static let placeholder = Placeholder()
     private final class Placeholder: LoopbackProxy.Events {
-        func failed(_ reason: String) {}
+        func failed(_ reason: String, asked: TimeInterval) {}
         func revoked() {}
         func answered() {}
         func lost(_ proxy: LoopbackProxy) {}
@@ -410,7 +466,10 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     /// is old.
     private func hello(_ call: CAPPluginCall, _ e: Live, beside: Bool) {
         guard let client = e.client else { return }
-        e.retry = nil
+        e.retry = { [weak self] in   // a slow hello asked anew (its late answer is let go)
+            e.window.loading.connecting()
+            self?.hello(call, e, beside: false)
+        }
         e.limit = HelloLimit()
         if beside {   // the page from the phone at once; the open call is answered when the hello is in
             client.warm(files: false, count: 3)   // its first requests to the hub find connections ready, as after a hello
@@ -592,6 +651,11 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
         w.onClosed = { [weak self] id, why in self?.closed(id, why) }
         w.onRetry = { [weak self] id in self?.live[id]?.retry?() }
         w.onGone = { [weak self] id in self?.gone(id) }
+        w.onMute = { [weak self] id in self?.live[id]?.proxy.map { self?.lost($0) } }
+        w.onHung = { [weak self] id in if let self, let e = self.live[id] { self.anew(e) } }
+        w.mayGoAnew = { [weak self] id in self?.hungOnce.insert(id).inserted == true }
+        w.onThere = { [weak self] id in self?.hungOnce.remove(id) }
+        w.onBringBack = { [weak self] id in self?.live[id]?.proxy?.answerFromPhone() }
         live[hub.id] = e
         bringUp(e, in: host, hubs: nil)
         guard let then else {
@@ -696,7 +760,8 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
     private func closed(_ id: String, _ why: String) {
         if let e = live[id] {
             if shown === e { shown = nil }
-            if !e.ready || !HubWindow.keeps || !(Self.keep.contains(why) || why.hasPrefix("switch:")) { end(e, why) }
+            // (a page that was there and is being loaded anew: the window lives on, the page comes under its screen)
+            if !(e.ready || e.coming && e.window.loading.seen) || !HubWindow.keeps || !(Self.keep.contains(why) || why.hasPrefix("switch:")) { end(e, why) }
         }
         if !quiet { notifyListeners("closed", data: ["id": id, "why": why]) }
     }
@@ -717,6 +782,7 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
             order.removeAll { $0 == e.id }
         }
         if shown === e { shown = nil }
+        if why != "lost" { hungOnce.remove(e.id) }
         e.retry = nil
         e.window.destroy()
         e.proxy?.stop()   // a new launch secret on the next open
@@ -736,14 +802,23 @@ public class HubViewPlugin: CAPPlugin, CAPBridgedPlugin {
             // a window that ended may still report from its thread
             guard let self, let e = self.live.values.first(where: { $0.proxy === p }) else { return }
             NSLog("HubProxy lost: the window stops, the hub opens anew")
-            let wasShown = self.shown === e
-            e.window.halt()
-            self.end(e, "lost")
-            if wasShown { self.failed("lost", route: e.id) }
+            self.anew(e)
         }
     }
 
-    func failed(_ reason: String, route: String) { notifyListeners("failed", data: ["id": route, "reason": reason]) }
+    /// The window ends with its page; the one on the screen is opened anew by the shell, at the place it was asked for.
+    private func anew(_ e: Live) {
+        let wasShown = shown === e, to = e.window.place
+        e.window.halt()
+        end(e, "lost")
+        if wasShown { failed("lost", route: e.id, to: to) }
+    }
+
+    func failed(_ reason: String, route: String, to: String? = nil) {
+        var data = ["id": route, "reason": reason]
+        if let to { data["to"] = to }
+        notifyListeners("failed", data: data)
+    }
     func revoked(route: String) { notifyListeners("revoked", data: ["id": route]) }
 }
 

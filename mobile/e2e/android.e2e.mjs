@@ -14,13 +14,16 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { after, before, test } from "node:test";
+import { after, afterEach, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import * as phone from "./phone.mjs";
 import * as pixels from "./ink.mjs";
 import * as views from "./views.mjs";
 import * as grab from "./grabs.mjs";
 import { filesStep } from "./files.mjs";
+import { reloadStep } from "./reload.mjs";
+import { askedTests } from "./asked.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const core = path.join(here, "..", "..");
@@ -118,19 +121,16 @@ function view(link) {
 const note = () => cdp("localhost", "document.querySelector('.note')?.textContent");
 // the question to pair is the system's own alert (@capacitor/dialog): read and answered through UI Automator; a build
 // without the plugin draws it in the page (.ask, #pair-yes), read through the page
-function uiDump() {
-  adb("shell", "uiautomator", "dump", "/sdcard/hub-ui.xml");
-  return adb("shell", "cat", "/sdcard/hub-ui.xml");
-}
+const screen = () => phone.tree(adb);
 const node = (xml, id) => xml.match(new RegExp(`<node [^>]*?text="([^"]*)" resource-id="[^"]*:id/${id}"[^>]*?bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`));
 async function asked() {
   const drawn = await cdp("localhost", "document.querySelector('.ask')?.textContent");
   if (drawn) return drawn;
-  return node(uiDump(), "alertTitle")?.[1]?.replace(/&quot;/g, '"').replace(/&amp;/g, "&") || undefined;
+  return node(screen(), "alertTitle")?.[1]?.replace(/&quot;/g, '"').replace(/&amp;/g, "&") || undefined;
 }
 async function sayYes() {
   if (await cdp("localhost", "!!document.getElementById('pair-yes')")) return cdp("localhost", "document.getElementById('pair-yes').click()");
-  const b = node(uiDump(), "button1");   // the alert's positive button
+  const b = node(screen(), "button1");   // the alert's positive button
   assert.ok(b, "the system's question has its yes");
   adb("shell", "input", "tap", String((+b[2] + +b[4]) >> 1), String((+b[3] + +b[5]) >> 1));
 }
@@ -184,6 +184,8 @@ after(() => {
   for (const p of procs) p.kill();
   if (SERIAL && hubPort) { try { adb("reverse", "--remove", `tcp:${hubPort}`); } catch { /* gone */ } }
 });
+
+afterEach((t) => phone.anewAfterRed({ skip, adb, sleep, relaunch, until, windowPage, backToList })(t));
 
 test("pairing by a link asks first, then pairs over the pinned channel", { skip, timeout: 120000 }, async () => {
   // the audit (08.12): a pairing link of the app's own scheme from outside is not taken — any app may claim a scheme
@@ -247,7 +249,7 @@ test("hubs wear the colours the phone gave them: the list, the page's switcher, 
     assert.equal(dot, list.find((r) => r[0] === "Stand hub")[1]);
     await shots("hubs-head");
     await cdp(win, "document.getElementById('hub-switch').click()", 15000, true);   // the page asks the app for its menu of hubs
-    const names = await until("the menu", () => { const x = uiDump(); return ["Stand hub", "Home lab", "Docs hub", "Add a hub"].every((n) => x.includes(`text="${n}"`)) && x; });
+    const names = await until("the menu", () => { const x = screen(); return ["Stand hub", "Home lab", "Docs hub", "Add a hub"].every((n) => x.includes(`text="${n}"`)) && x; });
     assert.ok(names);
     await shots("hubs-menu");
     adb("shell", "input", "keyevent", "KEYCODE_BACK");   // the menu
@@ -686,26 +688,27 @@ test("a slow first state: no screen over the page's skeleton until the list is d
     const first = screen();
     assert.match(first, /content-desc="Stand hub, Loading the hub…"/, "one label the whole wait");
     assert.match(first, /hub-skeleton/, "the words over the skeleton, not an empty window");
+    // ten seconds of a wait bring the screen back with "Try again" (asked.mjs): the hand-over to the page in a new wait
+    await fresh();
+    await cdp("localhost", "[...document.querySelectorAll('.hub')].find(b => b.textContent === 'Stand hub').click()");
+    await until("the new wait's loading screen", loadingUp);
     fs.rmSync(path.join(tmp, "hold-page"), { force: true });
-    const port = await until("the window", async () => {
-      const t = await (await fetch(`http://127.0.0.1:${devtools}/json`)).json();
-      return t.map((x) => x.url).find((u) => u.startsWith("http://127.0.0.1:"))?.split(":")[2].replace(/\D.*$/, "");
-    });
-    // the window's loading screen goes once the page has drawn its own skeleton, while the stand still holds the state
-    // (hold-stream): its words, if the wait was long enough for them, go with it
-    const gone = await until("the window's loading screen gone", () => { const x = screen(); return !/content-desc="Stand hub, Loading the hub…"/.test(x) && x; }, 60000);
-    assert.ok(!/text="Try again"/.test(gone), "gone to the page, not stopped");
+    // it goes once the page has drawn its own skeleton, while the stand still holds the state (hold-stream)
+    await until("the window's loading screen gone", () => !loadingUp(), 60000);
+    const port = await until("the window", async () => (await windowPage()).split(":")[2]?.replace(/\D.*$/, ""));
     const waiting = await cdp(`127.0.0.1:${port}`, "({ sheets: document.styleSheets.length, s: document.querySelector('#conn .dot')?.dataset.s })");
     assert.ok(waiting?.sheets > 5 && waiting.s === "wait", `the page's skeleton shown before its state: ${JSON.stringify(waiting)}`);
+    fs.rmSync(path.join(tmp, "hold-stream"), { force: true });
+    await until("the state came", async () => ["ok", "warn"].includes(await cdp(`127.0.0.1:${port}`, "document.querySelector('#conn .dot')?.dataset.s")), 30000);
+    await sleep(500);
     // gone from the window, not left over the page unseen: its view is off the window, and a tap reaches the page (the
     // loading screen takes every tap while it is on it)
     assert.equal(loadingUp(), false, "the loading screen's view left the window");
+    assert.ok(!/text="Try again"/.test(screen()), "gone to the page, not stopped");
     await cdp(`127.0.0.1:${port}`, "(window.__taps = 0, addEventListener('pointerdown', () => window.__taps++, true), true)");
     const f = capture();
     adb("shell", "input", "tap", String(f.w >> 1), String(f.h >> 1));
     await until("the tap on the page", async () => await cdp(`127.0.0.1:${port}`, "window.__taps") > 0, 10000);
-    fs.rmSync(path.join(tmp, "hold-stream"), { force: true });
-    await until("the state came", async () => ["ok", "warn"].includes(await cdp(`127.0.0.1:${port}`, "document.querySelector('#conn .dot')?.dataset.s")), 30000);
   }); } finally {
     fs.rmSync(path.join(tmp, "hold-page"), { force: true });
     fs.rmSync(path.join(tmp, "hold-stream"), { force: true });
@@ -745,6 +748,9 @@ test("a stream opened, its first snapshot late: no screen over the skeleton unti
   adb("shell", "input", "keyevent", "KEYCODE_BACK");
   await until("back in the list", () => cdp("localhost", "document.querySelector('h1')?.textContent"));
 });
+
+test("the page reloaded itself: the loading screen over it until the new one has drawn", { skip, timeout: 120000 },
+  () => nothingKept(() => reloadStep({ cdp, until, windowPage, loadingUp, tmp, adb, devtools })));
 
 // the owner (08.12): from Files there was no way back — a link of the page took the window to Files' own address,
 // the hub's page gone. Now Files opens over the page in a layer of its own: its arrow or the system's back returns to
@@ -868,6 +874,9 @@ test("a push is shown in the hub's words, a replay is not, closed takes it away,
   // a clean start of the app first: after the many windows, kills and restarts of the tests before, the tap's window
   // sometimes stayed in a navigation that never ended (a long run only: none of those tests alone does it)
   await relaunch();
+  // the only hub's window opens by itself, and a hub's window takes that hub's banners away: a push sent before it came
+  // was lost with them on a slow machine
+  await until("the only hub's window", windowPage);
   adb("shell", "input", "keyevent", "KEYCODE_HOME");
   const h = seal("question", "q12", "Ship the tile cache to the CDN?");
   push(h);
@@ -914,12 +923,6 @@ test("a hub that wants a newer app still opens, and says so", { skip, timeout: 1
   }
 });
 
-// the window's own screen (native, so read from the screen's tree, not the page's)
-function screen() {
-  adb("shell", "uiautomator", "dump", "/sdcard/hub-ui.xml");
-  return adb("shell", "cat", "/sdcard/hub-ui.xml");
-}
-
 // the loading screen's words shown as text (its one label for a screen reader, content-desc, names the same the whole wait)
 const words = (xml) => /text="[^"]*(Getting the hub's sessions|Loading the hub|Connecting)/.test(xml);
 
@@ -932,11 +935,9 @@ const capture = () => pixels.frame(execFileSync(path.join(ANDROID, "platform-too
 const loadingUp = () => views.shown(execFileSync(path.join(ANDROID, "platform-tools", "adb"),
   ["-s", SERIAL, "shell", "dumpsys", "activity", "top"], { encoding: "utf8", maxBuffer: 64 << 20 }), PKG, `${PKG}.hubview.LoadingView`);
 
-function tapText(xml, text) {
-  const m = new RegExp(`text="${text}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`).exec(xml);
-  assert.ok(m, `"${text}" on the screen`);
-  adb("shell", "input", "tap", String((+m[1] + +m[3]) >> 1), String((+m[2] + +m[4]) >> 1));
-}
+const tapText = (xml, text) => adb("shell", "input", "tap", ...views.middleOf(xml, text));
+askedTests({ skip, nothingKept, cdp, until, windowPage, loadingUp, screen, shot: (n) => shot(n), tapText, adb, sh, route: ROUTE,
+  stand: () => ({ tmp, devtools, web }) });
 
 // the hub out of reach: the window opens at once with the hub's name and says why, with "Try again" — no trip back to
 // the list; once the hub is there again, "Try again" brings the page and the open call is answered then. (A hub whose
@@ -1003,7 +1004,7 @@ for (const kept of [false, true]) {
       if (SHOTS) { await sleep(8000); shot(`silent-${kept ? "kept" : "new"}-1-waiting`); }   // before and after: the same moment
       const waiting = await until("Back to hubs over the wait", () => { const x = screen(); return /text="Back to hubs"/.test(x) && x; }, 12000);
       console.log(`HUBE2E Back to hubs in ${Date.now() - t0} ms`);
-      assert.ok(!/text="Try again"/.test(waiting), "still waiting: no Try again yet");
+      if (Date.now() - t0 < 9000) assert.ok(!/text="Try again"/.test(waiting), "still waiting: no Try again yet");   // it comes at 10 s
       assert.match(waiting, /text="Silent hub"/, "which hub it waits for");
       tapText(waiting, "Back to hubs");
       await until("the list", () => cdp("localhost", "!!document.querySelector('section.group.add') && !!document.querySelector('h1')"));
@@ -1102,9 +1103,9 @@ test("a hub with a password whose page the phone keeps: its form comes in place 
     assert.equal(await until("the open call answered", () => cdp("localhost", "window.__opened")), "opened");
     const l = log().slice(was);
     assert.ok(l.some((x) => /^401 GET \/api\/app\/hello/.test(x)), l.join("\n"));
-    // the kept page started from the phone (its "/" asked of the hub beside it), then "/" again — the form from the hub
-    assert.ok(await until("the kept page asked beside, then the form", () => log().slice(was)
-      .filter((x) => /^200 GET \/ /.test(x)).length >= 2), `twice: ${log().slice(was).join("\n")}`);
+    // the kept page's start gives way (stopped, sometimes before it asked anything): "/" from the hub is the form
+    assert.ok(await until("the form asked of the hub", () => log().slice(was).some((x) => /^200 GET \/ /.test(x))),
+      log().slice(was).join("\n"));
     await until("the loading screen gone", () => !/Connecting…|Loading the hub|Getting the hub|Try again/.test(screen()), 20000);
   } finally {
     fs.rmSync(path.join(tmp, "password"), { force: true });
@@ -1139,6 +1140,8 @@ function shot(name) {
 // (the local network not allowed) — the service again, and the list says where to allow it
 test("at home the page comes by the hub's direct port, and the list says so", { skip, timeout: 180000 }, async () => {
   const direct = () => fs.readFileSync(path.join(tmp, "requests.log"), "utf8").split("\n").filter((l) => / direct$/.test(l));
+  // the direct way goes by Wi-Fi alone, and an emulator started on a busy machine is on its mobile network at first
+  await until("the phone's Wi-Fi", () => /ni\{WIFI CONNECTED/.test(adb("shell", "dumpsys", "connectivity")), 60000);
   fs.rmSync(path.join(tmp, "no-direct"), { force: true });
   adb("shell", "pm", "grant", PKG, "android.permission.ACCESS_LOCAL_NETWORK");   // on a phone: the system's question
   const sh = (cmd) => adb("shell", "run-as", PKG, "sh", "-c", `'${cmd}'`);

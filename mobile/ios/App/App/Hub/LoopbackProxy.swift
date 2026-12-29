@@ -38,7 +38,8 @@ final class SocketStream: ByteSource {
 /// without the launch secret's cookie, or with another Host, is refused with 403 and never reaches the hub.
 final class LoopbackProxy {
     protocol Events: AnyObject {
-        func failed(_ reason: String)
+        /// `asked` — when (system uptime) the page's document was asked for.
+        func failed(_ reason: String, asked: TimeInterval)
         func revoked()
         /// One answer of the hub carried to the WebView whole (the window's loading bar counts them).
         func answered()
@@ -50,7 +51,8 @@ final class LoopbackProxy {
 
     let client: HubClient
     weak var events: Events?
-    let secret: String
+    private var launch: String   // the launch secret now (renew)
+    var secret: String { lock.lock(); defer { lock.unlock() }; return launch }
     private var listeners: [Int32] = []
     private(set) var webPort = 0
     private(set) var filesPort = 0
@@ -85,6 +87,8 @@ final class LoopbackProxy {
     private(set) var resend: OutboxSend?
     /// The kept files this window has asked for already: only the first ask is answered from the phone.
     private var firstAsk = Set<String>()
+    /// The hub wants the sign-in (answerFromHub): this window's pages are the hub's own from then on.
+    private var hubOnly = false
     /// The hub's stream kept on the phone for the page (spec d3626933 §2.2), and its connection to the hub — made anew
     /// after a background (suspend ends it, resume makes the next).
     let keptStream: KeptStream?
@@ -107,17 +111,31 @@ final class LoopbackProxy {
                 return (head.status, answer)
             }, run: { work in DispatchQueue.global(qos: .utility).async(execute: work) })
         }
-        var b = [UInt8](repeating: 0, count: 32)
-        guard SecRandomCopyBytes(kSecRandomDefault, 32, &b) == errSecSuccess else { throw POSIXError(.EIO) }
-        secret = b.map { String(format: "%02x", $0) }.joined()
+        launch = try Self.newSecret()
         let (w, wp) = try Self.bind(wantWeb)
         let (f, fp) = try Self.bind(wantFiles)
         listeners = [w, f]
         webPort = wp
         filesPort = fp
         rules = ProxyRules(webPort: wp, filesPort: fp, hubWeb: client.channel.webBase, hubFiles: client.channel.filesBase,
-                           secret: secret)
+                           secret: launch)
         keeper = makeKeeper()
+    }
+
+    private static func newSecret() throws -> String {
+        var b = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, 32, &b) == errSecSuccess else { throw POSIXError(.EIO) }
+        return b.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The ports were closed for a while: a new launch secret before they listen again (the window's cookie takes it
+    /// first), the one of before opens nothing. nil — none could be made.
+    func renew() -> String? {
+        guard let s = try? Self.newSecret() else { return nil }
+        lock.lock()
+        launch = s
+        lock.unlock()
+        return s
     }
 
     /// The keeper's connection to the hub, over this window's channel.
@@ -427,7 +445,7 @@ final class LoopbackProxy {
         do {
             while isOpen {
                 guard let req = try Http.read(r) else { return }
-                guard rules.admitted(port: port, host: req.header("Host"), cookie: req.header("Cookie")) else {
+                guard rules.admitted(port: port, host: req.header("Host"), cookie: req.header("Cookie"), secret: secret) else {
                     try s.write(Http.simple(403, "Forbidden"))
                     return
                 }
@@ -575,6 +593,7 @@ final class LoopbackProxy {
         if whole {
             headers.removeAll { ["if-none-match", "if-modified-since"].contains($0.name.lowercased()) }
         }
+        let asked = ProcessInfo.processInfo.systemUptime
         let withBody = req.body != nil || ["POST", "PUT", "PATCH"].contains(req.method)
         let head = client.head(method: req.method, target: req.target, files: files, headers: headers,
                                bodyLength: withBody ? (req.stream?.length ?? req.body?.count ?? 0) : nil)
@@ -611,7 +630,7 @@ final class LoopbackProxy {
         case let .failed(reason, error):
             NSLog("HubProxy hub: \(reason) (\(error))")
             // the page's own document only: Files' failing document is Files' (their sheet), not the window's
-            if ProxyAnswer.failTells(web: !files, dest: req.header("Sec-Fetch-Dest")) && isOpen { events?.failed(reason) }
+            if ProxyAnswer.failTells(web: !files, dest: req.header("Sec-Fetch-Dest")) && isOpen { events?.failed(reason, asked: asked) }
             if let entry {   // kept on the phone: "it goes when the hub answers", not "it may have arrived"
                 resend?.waiting()
                 return try writeApp(AppRoutes.kept(entry), req, to: s)
@@ -753,6 +772,15 @@ final class LoopbackProxy {
         lock.lock()
         defer { lock.unlock() }
         firstAsk.formUnion(PageStore.names)
+        hubOnly = true
+    }
+
+    /// The page is brought back after iOS took its process: its document and strings come from the phone at once again, as
+    /// at the open (the hub asked beside), so the chat as last seen is there before the hub answers, and without it.
+    func answerFromPhone() {
+        lock.lock()
+        defer { lock.unlock() }
+        if !hubOnly { firstAsk = [] }
     }
 
     /// A file answered from the phone asked of the hub beside: unchanged (304) — kept; another (200) — kept for the next
@@ -772,7 +800,7 @@ final class LoopbackProxy {
             case .drop: store.remove(name)
             }
         } catch {
-            if (error as? ChannelFailure)?.reason == "key_changed", isOpen { events?.failed("key_changed") }
+            if (error as? ChannelFailure)?.reason == "key_changed", isOpen { events?.failed("key_changed", asked: ProcessInfo.processInfo.systemUptime) }
         }
     }
 

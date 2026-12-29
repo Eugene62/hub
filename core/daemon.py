@@ -19,7 +19,7 @@ import time
 import uuid
 
 import platforms
-from core import admit, appwatch, askexpired, board, budget, busd, busgate, busstate, catalog, codexslot, configwatch, coretext, corewrite, cutout, delegations, engines, executors, forms, i18n, journal, limitresume, lock, mcplogin, \
+from core import admit, appwatch, askexpired, board, boardfiles, budget, busd, busgate, busstate, catalog, codexslot, configwatch, coretext, corewrite, criticroute, cutout, delegations, engines, executors, forms, i18n, journal, limitresume, lock, mcplogin, \
     mcpwatch, minihub, modrun, modstate, modules, news, oldlayout, owner, parking, profcap, profiles, providers, redact, reducer, repocard, restart, specmode, spool, \
     statemark, system, taskrec, workspace, zones
 from core import archivepass, fyifree, keptcopies, keptfiles, machines, ownclaude, questions, routes, runjobs, sessionrows, startsnap
@@ -27,7 +27,7 @@ from core.machines import LIVE
 # getattr: a process of v1.4.0 (the stats report, the watchdog) may import this file during the update's self-check with
 # its own core.machines in memory, without SLEEP (tests/test_old_page_server)
 SLEEP = getattr(machines, "SLEEP", ("asleep", "parked", "retired"))
-from hosts import worktree, codex_local
+from hosts import codex_critic, worktree, codex_local
 import subprocess
 
 
@@ -543,12 +543,12 @@ class Hub:
                                                **({"session": action["about"]} if action.get("about") else {})})
             return
         if do in ("critic_route", "critic_done"):   # a critic request: its model and session, or its end (core/criticroute.py)
-            from core import codexcli, criticroute
+            from core import codexcli
             if do == "critic_done":
                 return criticroute.done(self.record, action)
             return criticroute.route(self.state, self.config, reducer.hub_engines(self.state)[1],
                                      codexcli.models(self.state_dir)[0], self.critic_unready, self.record, action["id"],
-                                     spare=bool(action.get("spare")), why=action.get("why"))
+                                     spare=bool(action.get("spare")), why=action.get("why"), state_dir=self.state_dir)
         if do == "repo_make":   # the owner's «Yes» to the card of core/repocard.py: the folder becomes a git repository
             return self.repo_make(action)
         if do == "owner_resolved":   # the core's notice whose cause is gone (reducer._engine_off: the session came up)
@@ -566,37 +566,8 @@ class Hub:
             except Exception as e:  # noqa: BLE001 — a write must not crash the core
                 print(f"hubd: task record {action.get('delegation')}: {e!r}", flush=True)
             return
-        if do == "board_decision":   # hub decided in a direction's work — into decisions/ of its backlog (core/board.py)
-            def write():   # in its own thread: the backlog lock is held by a session command — the core does not wait for it
-                try:
-                    from modules.directions import direction
-                    direction.record_decision(direction.path_of(action["slug"], direction.root(state=self.state_dir)),
-                                              action["seq"], action["text"], action["by"], action["ts"])
-                except Exception as e:  # noqa: BLE001 — a write must not crash the core
-                    print(f"hubd: decision #{action.get('seq')} to backlog {action.get('slug')}: {e!r}", flush=True)
-            self.writers = [t for t in getattr(self, "writers", []) if t.is_alive()]
-            self.writers.append(threading.Thread(target=write, name=f"decision-{action.get('seq')}", daemon=True))
-            self.writers[-1].start()
-            return
-        if do == "board_decision_revoke":   # hub decided undo: the decision's file leaves the direction's backlog
-            # the file of the same decision may still be on its way (its writer waits for the backlog lock): the drop
-            # goes after it, or it would find nothing and the file would appear after the withdrawal
-            pending = [t for t in getattr(self, "writers", []) if t.name == f"decision-{action.get('seq')}"]
-
-            def drop():
-                for t in pending:
-                    t.join(30)
-                try:
-                    from modules.directions import direction
-                    direction.drop_decision(direction.path_of(action["slug"], direction.root(state=self.state_dir)),
-                                            action["seq"])
-                except Exception as e:  # noqa: BLE001 — a write must not crash the core
-                    print(f"hubd: withdraw decision #{action.get('seq')} in backlog {action.get('slug')}: {e!r}",
-                          flush=True)
-            self.writers = [t for t in getattr(self, "writers", []) if t.is_alive()]
-            self.writers.append(threading.Thread(target=drop, name=f"decision-drop-{action.get('seq')}", daemon=True))
-            self.writers[-1].start()
-            return
+        if do in boardfiles.WRITES:   # a decision's file, a card's status in a direction's backlog (core/boardfiles.py)
+            return boardfiles.execute(self, action)
         if do == "spec_mode":   # spec mode (core/specmode.py): the hook's projection; a dropped spec is put aside
             # the projection first, each step on its own: a failed rename must not keep the edits closed
             for step in (lambda: specmode.write_projection(self.state_dir, action["session"], action),
@@ -921,8 +892,8 @@ class Hub:
 
     def critic_unready(self, engine):
         """Why a critic cannot start on this engine now, or None (core/criticroute.py): Claude Code with no sign-in on a
-        hub that waits for it (wait_login); Codex with no sign-in of the hub's, or its read-only sandbox not ready; a session
-        host without critics (the tmux host) on either engine."""
+        hub that waits for it (wait_login); Codex with no sign-in of the hub's, its read-only sandbox not ready, or
+        one that does not hold a critic's reading; a session host without critics (the tmux host) on either engine."""
         if not getattr(self.host, "critics", False):   # the tmux host has no reading-only line for a critic
             return "this hub's session host cannot run a critic (only the stream-json host)"
         if engine == engines.CODEX:
@@ -930,7 +901,7 @@ class Hub:
             if not codex_signed_in(self.state_dir, home):
                 return "Codex has no sign-in — «Settings → Accounts»"
             from hosts import codex_sandbox
-            return codex_sandbox.refusal(self.state_dir, "read-only", "a critic", home=home)
+            return codex_sandbox.refusal(self.state_dir, "read-only", "a critic", home=home) or codex_critic.refusal(self.state_dir)
         if self.state.get("login_missing") and not self.worked():
             return "Claude Code has no sign-in — «Settings → Accounts»"
         return None
@@ -2100,6 +2071,7 @@ class Hub:
                      self.resume_cut,   # sessions cut by a limit go before the executors queue
                      self.forward_folders,   # before the executors: one raised from a lead's folder starts from the fresh base
                      self.run_tasks,   # executors for a task (spec, release 2)
+                     lambda: boardfiles.tick(self),   # the board cards moved for them, as facts
                      self.runs_tick,   # `hub run`: start, pick up, outcome, stop (core/runjobs.py)
                      self.check_merged,   # experiment, slice C: before retirement — a reminder wakes one not asleep yet
                      self.retire_executors, self.clean_worktrees, self.watch_disk, self.prune_due, self.reload_catalog_if_due,
@@ -2333,9 +2305,10 @@ class Hub:
         advice on tools (core/toolsuggest.py; hub.json "tool_suggest": false turns it off) and tools_self: a safe tool on a
         session's own request is granted by the core (core/tools._self_grant), spec d3716993; ran_told: a command job's
         failure is told once (core/schedran.py); spoken: words sent by voice (core/spoken.py); bus_files_once: a letter of
-        another hub held for its files goes to its reader once (core/busfilesfold.file_fact)."""
+        another hub held for its files goes to its reader once (core/busfilesfold.file_fact); hub_batch: the hub's queue
+        goes in batches (core/queuebatch.py)."""
         rel = self.app_release()
-        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "bus_files_once": 1,
+        return {"pid": os.getpid(), "i18n": 1, "lead_tools": 2, "owner_layout": 1, "bus_verbatim": 1, "tools_self": 1, "task_about": 2, "ran_told": 1, "spoken": 1, "bus_files_once": 1, "hub_batch": 1,
                 "host": getattr(self.host, "kind", "stream"), "tool_suggest": int((getattr(self, "config", None) or {}).get("tool_suggest") is not False), **busgate.started(getattr(self, "config", None)),   # bus_gate: hub.json bus.gate
                 **({"release": rel[0]} if rel else {}), **({"release_base": rel[1]} if rel and rel[1] != rel[0] else {})}
 
@@ -3966,6 +3939,7 @@ def main():
             hub.count_checked(force=True)   # the inbox check count (core/admit.py) — before the stop snapshot
         except Exception as e:  # noqa: BLE001 — it does not hold up the stop and the snapshot
             print(f"hubd: mailbox check count at stop — {e!r}", flush=True)
+        boardfiles.finish(hub)
         hub.snapshot("stop")  # a restart (a new code version) will begin from this state
         stop_sessions(hub.host, state_dir)
         sys.exit(0)

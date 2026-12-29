@@ -26,9 +26,10 @@ ZONES = (
     ("guards", ("hooks/", "hosts/common.py", "hosts/nested/", "hosts/codex_rules.py",
                 "hosts/codex_sandbox.py", "hosts/codex_liaison.py", "core/guards.py", "core/admit.py", "core/tools.py", "core/clispeaker.py", "core/perms.py",
                 "core/redact.py", "core/plugrights.py", "core/marketplace.py", "core/marketplaces.py", "core/mpinstall.py",
-                "core/pgpsig.py", "core/fetch.py", "core/wheels.py", "core/claudeinstall.py", "core/ownclaude.py", "core/codexinstall.py", "core/realclaude.py", "core/enginesource.py","core/configwatch.py",
+                "core/pgpsig.py", "core/fetch.py", "core/wheels.py", "core/claudeinstall.py", "core/ownclaude.py", "core/codexinstall.py", "core/realclaude.py", "core/nestedclaude.py", "core/enginesource.py","core/configwatch.py",
                 "core/specmode.py", "core/hubrun.py", "core/runjobs.py", "core/deputies.py", "core/deputyroute.py", "core/spoken.py",
-                "core/critic.py", "core/criticflow.py",   # a critic reads only: its tools, its refusal of hub commands
+                # a critic reads only, and only what it was given: its tools, its refusal of hub commands, its list
+                "core/critic.py", "core/criticflow.py", "core/criticscope.py", "hosts/codex_critic.py",
                 "core/toolsuggest.py", "modules/web/toolsweb.py",   # what a session gets on its request or the owner's press
                 "core/linkadd.py", "modules/web/linkweb.py",   # a plugin by a GitHub link: what is installed and given
                 "platforms/runwrap.py", "modules/secrets/", "modules/web/secretsweb.py", "core/secretpin.py",
@@ -37,7 +38,7 @@ ZONES = (
     # ^ what a session may run or reach, who may answer for the owner, which plugins and programs are trusted, which
     # settings a session changed behind the owner's back, the vault of secrets and what hands its values out
     ("access", ("modules/tailnet/", "modules/cloudflare/", "modules/files/server.py", "modules/files/imgthumb.py", "core/remote.py", "core/jwt.py", "core/httpbody.py",
-                "core/pagekey.py", "core/pagepass.py", "modules/web/pagekeyweb.py", "modules/web/signin.py",
+                "core/pagekey.py", "core/pagepass.py", "modules/web/pagekeyweb.py", "modules/web/signin.py", "modules/web/signlook.py",
                 "bin/hub-tailnet", "bin/hub-cloudflare", "bin/hub-files")),   # who reaches the page and the files
     ("data_out", ("modules/stats/", "modules/gateway/", "modules/conduit/", "modules/accounts/", "modules/bus_relay/",
                   "core/net.py", "core/nethttp.py", "core/liaison.py", "core/chats.py", "core/chatscli.py",
@@ -54,7 +55,7 @@ ZONES = (
     # ^ what checks the edits, and the working copy of the core they are made in (a hub from the one-line install)
     ("journal", ("core/journal.py", "core/reducer.py", "core/routes.py", "core/carry.py", "core/dispatch.py", "core/repocard.py", "core/machines.py", "core/daemon.py", "core/corewrite.py",
                  "core/scrub.py", "core/pathmap.py", "core/archivefile.py", "core/archivepass.py", "core/startsnap.py",
-                 "core/journalcli.py", "core/taskabout.py", "core/fyifree.py", "core/ownerlang.py", "core/ownturns.py")),   # the record of facts and the state folded from it
+                 "core/journalcli.py", "core/taskabout.py", "core/fyifree.py", "core/queuebatch.py", "core/ownerlang.py", "core/ownturns.py")),   # the record of facts and the state folded from it
     ("prompts", ("plugins/", "hosts/streamjson.py", "core/minihub.py", "core/modprompt.py", "core/execprofile.py",
                  "core/codexwindow.py",   # the maximum-window catalog copies each model's base_instructions
                  "core/profcap.py", "core/enginenote.py", "core/hubhome.py", "hub-home/")),   # what every session (or every executor) reads

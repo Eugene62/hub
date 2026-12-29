@@ -10,15 +10,21 @@ import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.animation.DecelerateInterpolator
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import com.getcapacitor.BridgeActivity
+import com.getcapacitor.WebViewListener
 import com.icons8.hub.mobile.channel.PairPlugin
 import com.icons8.hub.mobile.hubview.HubViewPlugin
 import com.icons8.hub.mobile.hubview.HubWindow
@@ -50,13 +56,33 @@ class MainActivity : BridgeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // opened again from the recent apps, the activity gets the intent it was first opened with — a pairing link of an
-        // hour ago must not come back over the screen: such an intent loses its link
-        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
-            intent = Intent(intent).setData(null)
+        // hour ago must not come back over the screen: such an intent loses its link. So does the one of an activity made
+        // anew, its link acted on already — but for one the shell that went never saw (unseen)
+        if (savedInstanceState != null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            intent = Intent(intent).setData(unseen)
         }
+        unseen = null
         registerPlugin(HubViewPlugin::class.java)
         registerPlugin(PairPlugin::class.java)
         super.onCreate(savedInstanceState)
+        // the shell's own process is gone (the system took it for memory, or it crashed): its WebView can show nothing more,
+        // and unanswered the system ends the whole app — the activity is made anew, the shell opens the last hub as at a start.
+        // In the background only on the return: a hub opened with nobody there would take its banners away. One that goes
+        // again at once goes on so: the app ends, as the system would have it
+        bridge?.addWebViewListener(object : WebViewListener() {
+            override fun onRenderProcessGone(webView: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (isDestroyed) return true   // the activity before this one, its WebView still among the process's
+                val now = SystemClock.elapsedRealtime()
+                val again = madeAnew > 0 && now - madeAnew < ANEW_EVERY
+                Log.w(HubWindow.TAG, "the shell's process gone (crash: ${detail.didCrash()}, again: $again)")
+                if (again) return false
+                madeAnew = now
+                shellGone = true
+                if (!shellUp) unseen = intent?.data
+                window.decorView.post { if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) anew() }
+                return true
+            }
+        })
         enableEdgeToEdge()
         paintBackground()
         if (savedInstanceState == null) cover()
@@ -65,6 +91,27 @@ class MainActivity : BridgeActivity() {
         // insets, until the shell's page reports viewport-fit=cover) that ground is what the bars' places show: painted
         // again after it, on the same queue
         bridge?.executeOnMainThread { paintBackground() }
+    }
+
+    private var shellGone = false
+    /** The shell has started: it has looked at the link the app was started by. */
+    private var shellUp = false
+
+    private fun anew() {
+        if (!shellGone || isDestroyed) return
+        shellGone = false
+        recreate()
+    }
+
+    // (a push's tap that brings the app to the front comes before onResume)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (shellGone) unseen = intent.data
+    }
+
+    override fun onResume() {
+        super.onResume()
+        anew()
     }
 
     private var cover: SkeletonView? = null
@@ -94,7 +141,7 @@ class MainActivity : BridgeActivity() {
         })
         cover = c
         paintBackground()   // the window's own ground is the cover's while it shows: the system's bars show no other colour
-        c.postDelayed({ uncover(true) }, COVER_LIMIT)
+        c.postDelayed({ val up = shellUp; uncover(true); shellUp = up }, COVER_LIMIT)
     }
 
     private val at = IntArray(2)
@@ -110,6 +157,7 @@ class MainActivity : BridgeActivity() {
 
     /** The launch's skeleton goes: at once under a hub's window, by a short fade over the shell's own screen. */
     fun uncover(fade: Boolean) {
+        shellUp = true
         val c = cover ?: return
         cover = null
         val gone = { fading = null; (c.parent as? ViewGroup)?.removeView(c); paintBackground() }
@@ -134,6 +182,9 @@ class MainActivity : BridgeActivity() {
 
     companion object {
         const val COVER_LIMIT = 8000L
+        const val ANEW_EVERY = 30_000L   // ms between two activities made anew for the shell's process
+        private var unseen: Uri? = null  // the link the shell that went never saw, for the activity made anew
+        private var madeAnew = 0L        // when the last one was: of the app's process, it outlives the activity
         private val BLEND = ArgbEvaluator()
     }
 
@@ -169,11 +220,16 @@ class MainActivity : BridgeActivity() {
         }
     }
 
-    fun windowHost(closed: (String, String) -> Unit, retry: (String) -> Unit = {}, gone: (String) -> Unit = {}) =
+    fun windowHost(closed: (String, String) -> Unit, retry: (String) -> Unit = {}, gone: (String) -> Unit = {},
+                   mayGoAnew: (String) -> Boolean = { false }, there: (String) -> Unit = {}) =
         object : HubWindow.Host {
         override fun retry(id: String) = retry(id)
 
         override fun gone(id: String) = gone(id)
+
+        override fun mayGoAnew(id: String) = mayGoAnew(id)
+
+        override fun there(id: String) = there(id)
 
         override fun onScreen() = uncover(false)
 

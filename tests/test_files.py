@@ -365,6 +365,10 @@ class FilesTest(unittest.TestCase):
         self.assertTrue(cd.startswith("attachment;"), cd)
         self.assertIn("filename*=UTF-8''" + quote("το βίντεό μου.mp4"), cd)
         cd.encode("latin-1")  # the header is ASCII only
+        # a plain name goes alone (Android's WebView reads no other); one with an escape does not: Chrome would decode it
+        for name in ("a b.txt", "100% plan.pdf"):
+            self.assertEqual(files_server.disposition("inline", name), f'inline; filename="{name}"')
+        self.assertIn("filename*=UTF-8''Q1%2520report.pdf", files_server.disposition("attachment", "Q1%20report.pdf"))
         code, h, _ = self.raw("GET", "/raw?root=proj&path=" + quote("docs/το βίντεό μου.mp4"))
         self.assertTrue(h.get("content-disposition", "").startswith("inline;"), h.get("content-disposition"))
         full = quote(os.path.join(self.proj, "docs", "το βίντεό μου.mp4"))   # by the full path (a link from the feed) too

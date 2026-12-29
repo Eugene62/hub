@@ -1,5 +1,6 @@
 """The words the liaison sends, read as text (moved out of core/busstate.py, which re-exports them): the core's marks it
-copied from its prompt (own_words), and whether a text stands in another, word for word (verbatim, stands). stdlib only."""
+copied from its prompt (own_words), whether a text stands in another, word for word (verbatim, stands), and how much of
+it (place, most) went out (went). stdlib only."""
 import re
 
 # the core's own marks the liaison reads in its prompt: the label of a message (reducer.MARKER: [hub:mN], [hub:mN from
@@ -52,4 +53,45 @@ def _paired(inside, opening, closing):
 
 def stands(text, said):
     """text stands in said with no letter, digit or _ right before or after it: whole words, never a piece of one."""
-    return re.search(r"(?<!\w)" + re.escape(text) + r"(?!\w)", said) is not None
+    return _find(text, said) is not None
+
+
+def _find(text, said):
+    return re.search(r"(?<!\w)" + re.escape(text) + r"(?!\w)", said)
+
+
+def place(text, said):
+    """Where a text stands in said (stands), spaces and line breaks aside: [its start, its end, the length of said];
+    None — it does not stand there."""
+    text, said = (" ".join((x or "").split()) for x in (text, said))
+    found = _find(text, said) if text else None
+    return [*found.span(), len(said)] if found else None
+
+
+def places(text, said):
+    """Of the texts said ({key: words}), those a text stands in: {key: its place there}."""
+    return {k: at for k, words in said.items() if (at := place(text, words))}
+
+
+def _held(places):
+    return {i for start, end, _ in places for i in range(start, end)}
+
+
+def most(places):
+    """Do these places of one text (place) hold more than a half of it together? What overlaps counts once."""
+    return bool(places) and 2 * len(_held(places)) > places[0][2]
+
+
+def went(out, mid, lost=None):
+    """Did most of request mid's words go to its hub with these outgoing messages (busstate._words_of)? Not when a part
+    of them was sealed and then lost, and the others do not carry most of that part (it was sent again, in two letters
+    or without the notes around it). lost — a message being lost right now: did they go before it was?"""
+    gone, missing = [], []
+    for o in out.values():
+        at = (o.get("words_of") or {}).get(mid)
+        if at and (o is lost or o.get("status") in ("signed", "handed", "delivered")):
+            gone.append(at)
+        elif at and o.get("signed"):
+            missing.append(at)
+    held = _held(gone)
+    return most(gone) and (lost is not None or all(2 * len(_held([at]) & held) > at[1] - at[0] for at in missing))

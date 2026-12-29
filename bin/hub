@@ -450,17 +450,27 @@ def busy_note(seq):
     meant = msg.get("relayed_for")
     if not d and meant and who.get("name") and meant != who["name"]:
         print(i18n.t("cli.send.passed_minihub", name=meant, got=who["name"], ref=ref))
+    said = where_it_went(st, msg, who, bool(d))
+    if said:
+        print(i18n.t(said, name=who["name"], ref=ref))
+    elif held := restart.held_word(st, msg, who.get("name"), ref):   # a waiting hub restart keeps it from a free session
+        print(held)
+
+
+def where_it_went(st, msg, who, task):
+    """busy_note: the line about a message to a session in a turn (a catalog key), or None; task — it is a new task."""
     if msg.get("injected"):
-        print(i18n.t("cli.send.busy_injected", name=who['name'], ref=ref))
-    elif msg.get("held"):
-        print(i18n.t("cli.send.busy_held", name=who['name'], ref=ref))
-    elif msg.get("state") == "queued" and who.get("state") in ("busy", "dialog") and minihub.on(st, who):
-        print(i18n.t("cli.send.busy_minihub", name=who['name'], ref=ref))
-    elif d and msg.get("state") == "queued" and who.get("role") == "agent" and who.get("state") in ("busy", "dialog") \
-            and (st["sessions"].get(ME or "") or {}).get("kind") == "hub":
-        print(i18n.t("cli.send.busy_route", name=who['name'], ref=ref))
-    elif msg.get("state") == "queued" and who.get("role") == "agent" and who.get("state") in ("busy", "dialog"):
-        print(i18n.t("cli.send.busy_queued", name=who['name'], ref=ref))
+        return "cli.send.busy_injected"
+    if msg.get("held"):
+        return "cli.send.busy_held"
+    if msg.get("state") != "queued" or who.get("state") not in ("busy", "dialog"):
+        return None
+    if minihub.on(st, who):
+        return "cli.send.busy_minihub"
+    if who.get("role") != "agent":
+        return None
+    by_hub = task and (st["sessions"].get(ME or "") or {}).get("kind") == "hub"
+    return "cli.send.busy_route" if by_hub else "cli.send.busy_queued"
 
 
 UNTIL_SPAN = re.compile(r"(\d+)\s*(min|m|h)")
@@ -1415,7 +1425,7 @@ def grant_installs(tool):
 
 def schedule_cmd(rest):
     import argparse
-    from core import i18n, schedule, views
+    from core import i18n, identity, schedule, views
     sub = rest[0] if rest else "list"
 
     class Parser(argparse.ArgumentParser):
@@ -1444,7 +1454,7 @@ def schedule_cmd(rest):
             sys.exit(i18n.t("cli.schedule.check_timeout_needs_check"))
         if a.command and not a.id:
             sys.exit(i18n.t("cli.schedule.command_needs_id"))
-        session = a.session or (None if a.command else ME)
+        session = identity.job_session(current(), a.session, ME) if a.session else None if a.command else ME
         if not a.command and not session:
             sys.exit(i18n.t("cli.schedule.whom"))
         for text in (a.command, a.check):   # both are run by the clock as a shell command, outside the session's tool call
@@ -1477,7 +1487,7 @@ def schedule_cmd(rest):
             return text if a.full or len(text) <= 200 else text[:200] + f"… (+{len(text) - 200}, --full)"
         tz, now = st["owner"]["tz"], time.time()
         jobs = [j for j in st.get("schedule", {}).values()
-                if (a.all or j["state"] in ("active", "paused", "expired")) and (not a.session or schedule.owner_of(st, j) == a.session)]
+                if (a.all or j["state"] in ("active", "paused", "expired")) and (not a.session or schedule.owner_of(st, j) in (a.session, identity.known(st, a.session)))]
         if not jobs:
             print(i18n.t("cli.schedule.list_none"))
         for j in sorted(jobs, key=lambda j: j["id"]):
@@ -1499,7 +1509,7 @@ def schedule_cmd(rest):
         if seq and seq not in REJECTED and (current().get("schedule", {}).get(rest[1]) or {}).get("state") == "removed":
             print(i18n.t("cli.schedule.rm_done", id=rest[1]))   # the hub used to read "accepted" as "not done" (06.10)
     elif sub == "retarget" and len(rest) == 3:
-        put("schedule.retarget", rest[1], {"session": rest[2]})
+        put("schedule.retarget", rest[1], {"session": identity.job_session(current(), rest[2])})
     elif sub == "apply":
         ap.add_argument("--session")
         ap.add_argument("file", nargs="?", default="-")
@@ -1511,7 +1521,7 @@ def schedule_cmd(rest):
             sys.exit(i18n.t("cli.schedule.apply_not_json", error=e))
         if isinstance(jobs, dict):
             jobs = jobs.get("jobs")
-        put("schedule.applied", None, {"jobs": jobs, "scope": {"session": a.session} if a.session else {}})
+        put("schedule.applied", None, identity.job_set(current(), jobs, a.session))
     else:
         sys.exit(misuse())
 
@@ -2218,10 +2228,10 @@ def main(argv):
         for name in rest[1:]:   # abort the current turn of any session, like Stop on the page; the session stays
             put("session.interrupt_requested", name, {})
     elif cmd == "session" and rest[:1] == ["wake"] and len(rest) >= 2:
-        args, about = rest[2:], None
-        if args[:1] == ["--about"] and re.fullmatch(r"d\d+", args[1] if len(args) > 1 else ""):
-            # rework of task dN (a mini-hub wakes its executor only this way, with text); if not dN, plain words, as before
-            about, args = args[1], args[2:]
+        args, about, note = rest[2:], None, None
+        if args[:1] == ["--about"]:   # rework of a task (a mini-hub wakes its executor only this way, with text)
+            from core import taskabout
+            about, args, note = taskabout.wake_ref(current, rest[1], args[1:], ME)   # not dN or its mN: refused here
             if not args:
                 about = None   # without text: an ordinary wake-up, as before
                 st = current()
@@ -2232,14 +2242,14 @@ def main(argv):
                     sys.exit(i18n.t("cli.session.wake_needs_text", name=rest[1]))   # the core refuses without text
         if args[:1] == ["--file"] or args == ["-"]:   # the text from a file or stdin, as for hub send (13.11: sessions
             args = text_words(args)                   # gave a wake --file and got a refusal)
-        taken = None
         if args and not about and ME:   # a mini-hub reworks only its own task: the one it gave this executor, if one
-            about = taken = own_rework(current(), rest[1])
+            about = own_rework(current(), rest[1])
+            note = about and i18n.t("cli.session.wake_about_taken", name=rest[1], task=about)
         if args:   # with a job: wake and hand the task at once (an executor that handed in: owner, hub or its mini-hub)
             seq = put("message.received", None, {"to": rest[1], "text": " ".join(args), "wake": True,
                                                  **({"about": about} if about else {})})
-            if taken and seq not in REJECTED:   # also when only spooled: the task is named either way
-                print(i18n.t("cli.session.wake_about_taken", name=rest[1], task=taken))
+            if note and seq not in REJECTED:   # also when only spooled: the task is named either way
+                print(note)
             queued_note(rest[1], seq)
         else:
             put("session.wake_requested", rest[1])
@@ -2322,10 +2332,7 @@ def main(argv):
         st = current()
         name = identity.resolve(st, rest[0]) or (rest[0] if rest[0].casefold() in identity.HUB_WORDS else None)
         if not name:
-            live = sorted(n for n, x in st["sessions"].items() if x["state"] not in ("removed", "closed", "failed"))
-            near = [n for n in live if rest[0].split("-")[0] in n][:5]
-            sys.exit(i18n.t("cli.send.to_unknown_near", name=rest[0], near=', '.join(near)) if near else
-                     i18n.t("cli.send.to_unknown", name=rest[0]))
+            sys.exit(identity.unknown(st, rest[0]))
         tgt = st["sessions"].get(name) or {}
         if ME and tgt.get("state") in ("removed", "closed", "failed") and tgt.get("kind") != "hub":
             sys.exit({"removed": i18n.t("cli.send.to_removed", name=name), "closed": i18n.t("cli.send.to_closed", name=name),

@@ -42,8 +42,10 @@
 .us-col-day { font-size: var(--text-xs); color: var(--muted-foreground); white-space: nowrap; }
 /* seven day names do not fit across a narrow chart (a phone, at every text size: the width is in em): the weekday alone there */
 .us-days { container-type: inline-size; }
-.us-col-wd, .us-col-nw { display: none; }
+.us-col-wd, .us-col-nw, .us-col-k { display: none; }
 @container (max-width: 36em) {
+  .us-col-sum { display: none; }
+  .us-col-k { display: inline; }
   .us-col-name { display: none; }
   .us-col-wd { display: inline; }
   /* a short weekday wider than its column (Arabic, a large text size): the narrow one in the whole row (main.js fitDays) */
@@ -85,9 +87,60 @@
   -webkit-box-orient: vertical; overflow: hidden; }
 
 @media (max-width: 560px) {
-  .us-row { grid-template-columns: minmax(0, 1fr) 3.5ch 7ch; }
+  .us-row { grid-template-columns: minmax(0, 1fr) 4ch 8ch; }
   .us-row > .us-rbar, .us-row > span:nth-child(2):empty { display: none; }
   .us-cols { height: 130px; gap: 2px; }
 }
+/* a phone (phone.js): the look of the Settings sections — a heading with a line, rows with thin lines, a finger's 44. One column no
+   wider than the screen: a grid's own column grew to its longest unbroken line, and the percents and sums stood past the edge */
+@media (max-width: 760px) {
+  .us { --us-line: var(--c-line-soft, var(--muted-2, var(--border))); grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  html.in-app .us-head { display: none; }   /* the page's header over the view says the name (js/viewhead.js) */
+  .us > *, .us-sec > * { min-width: 0; }
+  .us-stop, .us-note { overflow-wrap: anywhere; }
+  .us-phone .us-h, .us-phone .us-codex-h { margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--c-line, var(--border)); font-size: var(--text-md); font-weight: 600; }
+  .us-phone .us-codex-h { margin-top: var(--space-2); }
+  .us-lims + .us-lims { margin-top: -4px; }
+  .us-lim { --lim: color-mix(in srgb, var(--success) 70%, var(--muted-foreground)); border-bottom: 1px solid var(--us-line); }
+  .us-lim[data-level="warn"] { --lim: color-mix(in srgb, var(--warning) 75%, var(--muted-foreground)); }
+  .us-lim[data-level="high"] { --lim: color-mix(in srgb, var(--destructive) 75%, var(--muted-foreground)); }
+  .us-lim > summary { display: grid; gap: 4px; padding: 6px 0; list-style: none; cursor: pointer; }
+  .us-lim > summary::-webkit-details-marker { display: none; }
+  .us-lim > summary:focus-visible, .us-phone :is(a, button):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+  .us-lim-h, .us-lim-l { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); min-width: 0; }
+  .us-lim-n { font-weight: 500; }
+  .us-lim-p { font-weight: 600; font-size: var(--text-md); }
+  .us-lim-l { flex-wrap: wrap; column-gap: var(--space-3); row-gap: 0; font-size: var(--text-xs); color: var(--muted-foreground); }
+  .us-lim-l > * { white-space: nowrap; }   /* both on one line, or one under the other: never a date broken in two */
+  .us-lim-l > .us-warn { color: color-mix(in srgb, var(--warning) 80%, var(--foreground)); }   /* small text: 4.5 to 1 on a light ground */
+  .us-lim .us-bar { display: block; height: 6px; }
+  .us-lim-more { display: grid; gap: 2px; padding: 0 0 10px; font-size: var(--text-xs); color: var(--muted-foreground); }
+  .us-phone .us-days > .us-h { border-bottom: 0; }
+  .us-phone .us-cols { height: 116px; }
+  .us-col { padding-inline: 0; }
+  /* the periods: one line that scrolls inside itself, the chosen one in sight (main.js) */
+  .us-tabs { position: relative; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-top: var(--space-2); }
+  .us-tabs::-webkit-scrollbar { display: none; }
+  .us-tab { flex: 1 0 auto; min-height: 44px; padding-inline: var(--space-3); font-size: var(--text-sm); white-space: nowrap; }
+  .us-prow { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 52px; border-bottom: 1px solid var(--us-line);
+    color: inherit; text-decoration: none; }
+  .us-pl { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .us-pr { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+  .us-pr .us-share { font-size: var(--text-xs); }
+  .us-pl > .us-name { display: block; padding-block: 12px; line-height: 20px; }
+  .us-pl:has(> .us-kids) > .us-name { padding-block: 10px 0; }
+  .us-pl > a.us-name::before { content: ""; position: absolute; inset: 0; }   /* the whole row leads to the session, its executors' button lies over it */
+  .us-kids > .icon { width: 12px; height: 12px; margin-inline-end: 4px; transform: rotate(-90deg); }
+  .us-kids[aria-expanded="true"] > .icon { transform: none; }
+  .us-pl > .us-kids { position: relative; z-index: 1; display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; margin-block: -10px -6px; padding-inline-end: var(--space-4); font-size: var(--text-xs); }
+  .us-psub { min-height: 44px; padding-inline-start: var(--space-4); font-size: var(--text-sm); }
+  .us-psub .us-name { font-weight: 400; }
+  .us-pturn > .us-pl { padding-block: 8px; }
+  .us-pturn .us-name { padding: 0; }
+  .us-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); color: var(--muted-foreground); }
+  .us-pfoot { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+  .us-all { min-height: 44px; padding: 0; padding-inline-end: var(--space-4); border: 0; background: none; color: var(--foreground); font: inherit; font-weight: 500; cursor: pointer; }
+  .us-pfoot > .us-total { margin-inline-start: auto; padding: 0; }
+}
 /* a hub with Claude and Codex (experiment): the heading of the Codex block, above the section headings of the block */
-.us-codex-h { margin-top: var(--space-4); font-size: var(--text-md); }
+.us:not(.us-phone) > .us-codex-h { margin-top: var(--space-4); font-size: var(--text-md); }

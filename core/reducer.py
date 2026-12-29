@@ -20,7 +20,7 @@ from core.guards import checker
 from core.machines import (CLOSING, COMMAND_CONFIRM_SECONDS, CONFIRM_SECONDS, DELEGATION, ENDED, FACTS, GAVE_UP,
                            HUB_MAX_DELAY, LIVE, MAX_ATTEMPTS, MAX_RESTARTS, MESSAGE, OWNER, SESSION, SLEEP, decide,
                            refusal, step)
-from core import cutturn, taskcarry
+from core import cutturn, taskcarry, localexec
 from core.tools import Rejected
 
 ABS_PATH = re.compile(r"^(?:[/\\]|[A-Za-z]:[/\\])")
@@ -3349,7 +3349,7 @@ def _session_started(st, ev, data, actions, name, kind, ts, sess):
         if data.get("source") not in ("clear", "compact"):   # those come inside the same process
             mcpwatch.new_process(st, ev, sess, actions)
         if data.get("source") == "clear":   # a new conversation: the old one's length is not this one's (parking, /clear)
-            sess.pop("context", None)
+            localexec.cleared(sess)
             sess.pop("tail_named", None)   # nor its last answer: nothing to repeat from it (a compaction keeps it)
             sess.pop("card_owed", None)   # nor a line it left
         cut = sess.pop("cut_turn", None)
@@ -4697,6 +4697,7 @@ def _modes_follow(st, ev, before):
     at once (if it becomes one again, it is after the current task); one whose mode changed gets a new process at the
     end of the turn; one with no executors left has its queued requests dropped. Running executors are not stopped: they
     finish, and the results go to whoever raised them."""
+    localexec.sync(st)
     k = 0
     for name, sess in list(st["sessions"].items()):
         was, was_alone = before.get(name, (False, False))
@@ -5162,7 +5163,7 @@ def spawn_action(sess, delay=False, st=None):
               # --session-id: a session with no turns fails on --resume with "No conversation found" (found on the VM 29.09, demo)
               "resume": bool(sess.get("has_history")), "cwd": sess["cwd"], "mode": sess.get("mode"),
               "tools": list(sess.get("tools") or []), "project": sess.get("project") or "all",
-              "kind": sess.get("kind") or "work", **parking.spawn_limits(st, sess)}
+              "kind": sess.get("kind") or "work", "executor": minihub.runner(sess), **parking.spawn_limits(st, sess)}
     if minihub.runner(sess) and sess.get("raised_by") and \
             ((st or {}).get("sessions", {}).get(sess["raised_by"]) or {}).get("role") == "agent":
         action["executor_of"] = sess["raised_by"]   # a specialist's executor: knows it is not the specialist itself
@@ -7263,8 +7264,7 @@ def _engine(st, sess):
     """The engine a session is on — its account pool and its half of the host (spec d3155086 §4): its record
     sess["engine"]; a session without one (made by a core before it, until the daemon pins it) — as that core routed
     it (_engine_routed)."""
-    got = (sess or {}).get("engine")
-    return got if got in engines.ENGINES else _engine_routed(st, sess)
+    return localexec.engine(st, sess, _engine_routed)
 
 
 engine_of = _engine   # for readers outside the fold (bin/hub: the pairs of the executors a session raises)
@@ -8869,7 +8869,7 @@ def _pump(st, ev, actions, pumped=None):
             # ended without reading its stdin and the line goes back to the queue, to the new one
             _tools_apply(st, sess, ev, actions, typed=typed)
             continue
-        mine = active.get(name, [])
+        mine = localexec.ready(st, sess, active.get(name, []))
         if _account_stale(st, sess) and (sess.get("limit_cut") or not any(m["state"] == "typing" for m in mine)
                                          and any(m["state"] == "queued" and not m.get("handover") for m in mine)
                                          and (not restart.working(sess, ts) or _account_refuses(st, sess, ts))):
@@ -9122,7 +9122,7 @@ def inject_refused(st, msg):
     against the fresh journal before the fact (16.10: 211 refusals, the turn ended while the model weighed urgency)."""
     if not msg or msg["state"] != "queued":
         return NOT_QUEUED
-    if msg.get("held"):
+    if msg.get("held") or localexec.holds_input(st, st["sessions"].get(msg["session"]) or {}):
         return HELD_BY_HUB
     if (st["sessions"].get(msg["session"]) or {}).get("state") != "busy":
         return NOT_IN_TURN
@@ -9702,7 +9702,7 @@ def _rush(st, msg, ts, actions):
         return False
     msg["urgent"] = True
     sess = st["sessions"].get(msg["session"]) or {}
-    if msg.get("held") or sess.get("state") != "busy" or not injectable(msg) or "dark" in st:
+    if msg.get("held") or localexec.holds_input(st, sess) or sess.get("state") != "busy" or not injectable(msg) or "dark" in st:
         return False   # in a dark wake (_dark) the turn hangs on the network: first in the queue at the full wake
     _msg_move(msg, "_inject", ts)
     msg["injected"], msg["delivered_at"] = True, ts

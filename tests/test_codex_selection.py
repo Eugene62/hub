@@ -73,6 +73,7 @@ class Recorder:
     """The host writes the real protocol into memory."""
     def __init__(self, cmd, **kw):
         self.pid, self.stdin, self.stdout = 0, io.StringIO(), io.StringIO()
+        self.cmd, self.env = cmd, kw.get("env") or {}
 
     def poll(self):
         return None
@@ -82,6 +83,16 @@ class Recorder:
 
 
 class Launch(Base):
+    def test_live_cloud_executor_cannot_send_model_requests_after_local_activation(self):
+        proc, _ = self.launch(executor=True)
+        self.cfg.write_text(json.dumps({"host": "codex", "local_executors": {"enabled": True,
+                            "model": "qwen3.5-hub:latest", "context": 16384}}), encoding="utf-8")
+        before = proc.popen.stdin.getvalue()
+        for method in ("turn/start", "turn/steer", "thread/compact/start"):
+            with self.subTest(method=method), self.assertRaisesRegex(RuntimeError, "local executor transition"):
+                proc.call(method, {"threadId": "old-cloud"})
+        self.assertEqual(proc.popen.stdin.getvalue(), before)
+
     def setUp(self):
         super().setUp()
         self.enterContext(mock.patch.dict(codex_cmds.KNOWN, {}, clear=True))
@@ -111,6 +122,8 @@ class Launch(Base):
     def first_turn(self, proc, start):
         thread = {"id": start["params"].get("threadId", "t")}
         result = {"thread": thread, "model": start["params"].get("model", "sample-a")}
+        if getattr(proc, "local_model", None):
+            result["modelProvider"] = "ollama"
         self.host._response("a", proc, {"id": start["id"], "result": result})
         data = [{"id": m["id"], "supportedReasoningEfforts": [{"reasoningEffort": e} for e in m["efforts"]]}
                 for m in MODELS]
@@ -119,6 +132,46 @@ class Launch(Base):
         self.host.type("a", "first")
         turn = proc.popen.request("turn/start")["params"]
         return turn.get("model"), turn.get("effort")
+
+    def test_local_executor_pins_model_on_start_resume_and_turn(self):
+        self.cfg.write_text(json.dumps({"host": "codex", "codex": {"model": "sample-a"},
+                                        "local_executors": {"enabled": True, "model": "qwen3.5-hub:latest",
+                                                            "context": 16384}}), encoding="utf-8")
+        for resume in (False, True):
+            proc, start = self.launch(resume, model="codex/sample-future", executor=True)
+            self.assertEqual(start["params"]["model"], "qwen3.5-hub:latest")
+            self.assertEqual(start["params"]["config"]["model_provider"], "ollama")
+            self.assertEqual(start["params"]["config"]["model_context_window"], 16384)
+            self.assertIn('model_provider="ollama"', proc.popen.cmd)
+            self.assertNotIn("OLLAMA_BASE_URL", proc.popen.env)
+            self.assertEqual(proc.popen.env["OLLAMA_HOST"], "http://127.0.0.1:11434")
+            proc.model = "sample-future"
+            self.assertEqual(self.first_turn(proc, start)[0], "qwen3.5-hub:latest")
+
+    def test_local_executor_rejects_unexpected_provider_before_typing(self):
+        self.cfg.write_text(json.dumps({"host": "codex", "local_executors": {"enabled": True,
+                           "model": "qwen3.5-hub:latest", "context": 16384}}), encoding="utf-8")
+        proc, start = self.launch(executor=True)
+        proc.popen.terminate = mock.Mock()
+        self.host._response("a", proc, {"id": start["id"], "result": {"thread": {"id": "t"},
+                            "model": "qwen3.5-hub:latest", "modelProvider": "openai"}})
+        proc.popen.terminate.assert_called_once()
+        self.assertIsNone(proc.thread)
+
+    def test_local_executor_cannot_replace_its_model(self):
+        self.cfg.write_text(json.dumps({"host": "codex", "local_executors": {"enabled": True,
+                           "model": "qwen3.5-hub:latest", "context": 16384}}), encoding="utf-8")
+        proc, start = self.launch(executor=True)
+        self.first_turn(proc, start)
+        self.host.type("a", "/model codex/sample-future")
+        self.assertEqual(proc.start_params["model"], "qwen3.5-hub:latest")
+
+    def test_local_executor_never_replaces_unavailable_history(self):
+        self.cfg.write_text(json.dumps({"host": "codex", "local_executors": {"enabled": True,
+                           "model": "qwen3.5-hub:latest", "context": 16384}}), encoding="utf-8")
+        with mock.patch.object(self.host, "_resume_thread", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "history is unavailable"):
+                self.host.spawn("a", "s", resume=True, cwd=self.state, executor=True)
 
     def test_one_host_reloads_defaults_on_start_and_resume_and_keeps_each_override(self):
         self.config({"model": "sample-future", "effort": "high"})

@@ -9,7 +9,7 @@ the report the executor leaves (retiring below); whoever raised it gets "add the
 import re
 import uuid
 
-from core import askexpired, coretext, forms, langdata, minihub, owner, sessionrows, specmode, tools
+from core import askexpired, coretext, forms, langdata, localexec, minihub, owner, sessionrows, specmode, tools
 from core.coretext import T
 from core.tools import Rejected
 from core.machines import LIVE, SLEEP
@@ -337,8 +337,8 @@ def caps_from(cfg):
     the core gets it as the owner.settings fact. How many each specialist and direction has is parallelism
     (core/minihub.parallel_of)."""
     ex = (cfg or {}).get("executors") if isinstance((cfg or {}).get("executors"), dict) else {}
-    return {k: int(ex[k]) for k in CAPS if isinstance(ex.get(k), (int, float)) and not isinstance(ex[k], bool)
-            and ex[k] >= 1}
+    return localexec.caps(cfg, {k: int(ex[k]) for k in CAPS if isinstance(ex.get(k), (int, float)) and not isinstance(ex[k], bool)
+            and ex[k] >= 1})
 
 
 def clean_drops(raw):
@@ -371,6 +371,8 @@ def budget_waits(st, owner_ok=False, now=None, live=False, mode=Ellipsis, engine
     that engine there is a saving mode (core/budget.py: live — a task from the owner's live word, or an urgent one);
     without — the old rule: the active account's weekly window near the threshold waits for the owner's word (Claude's
     limits, the home engine's only). With the budget gate off (core/budget.gate) the weekly threshold holds nothing."""
+    if localexec.enabled(st):
+        return None
     from core import budget
     m = budget.mode(st, engine) if mode is Ellipsis else mode   # mode — budget.mode already taken for a queue pass
     if m:
